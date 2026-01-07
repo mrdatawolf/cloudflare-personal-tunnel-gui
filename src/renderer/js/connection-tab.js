@@ -1,0 +1,223 @@
+/**
+ * Connection tab logic
+ */
+
+// UI Elements
+let hostnameInput;
+let connectBtn;
+let disconnectBtn;
+let connectionStatus;
+let statusMessage;
+
+/**
+ * Initialize connection tab
+ */
+function initConnectionTab() {
+  hostnameInput = document.getElementById('hostname');
+  connectBtn = document.getElementById('connect-btn');
+  disconnectBtn = document.getElementById('disconnect-btn');
+  connectionStatus = document.getElementById('connection-status');
+  statusMessage = document.getElementById('status-message');
+
+  // Event listeners
+  connectBtn.addEventListener('click', handleConnect);
+  disconnectBtn.addEventListener('click', handleDisconnect);
+
+  // Allow Enter key to connect
+  hostnameInput.addEventListener('keypress', (e) => {
+    if (e.key === 'Enter' && !connectBtn.disabled) {
+      handleConnect();
+    }
+  });
+
+  // Subscribe to state changes
+  appState.subscribe(updateConnectionUI);
+
+  // Load saved config
+  loadSavedConfig();
+
+  // Setup event listeners for main process events
+  setupMainProcessListeners();
+}
+
+/**
+ * Load saved configuration
+ */
+async function loadSavedConfig() {
+  try {
+    const result = await window.electronAPI.loadConfig();
+    if (result.success && result.config.lastHostname) {
+      hostnameInput.value = result.config.lastHostname;
+      appState.setState({ hostname: result.config.lastHostname });
+    }
+  } catch (error) {
+    console.error('Failed to load config:', error);
+  }
+}
+
+/**
+ * Setup listeners for events from main process
+ */
+function setupMainProcessListeners() {
+  // Tunnel status changes
+  window.electronAPI.onTunnelStatusChanged((data) => {
+    console.log('Tunnel status changed:', data);
+    updateStatusDisplay(data.status, data.message);
+
+    if (data.status === 'connected' || data.status === 'established') {
+      appState.setState({ connected: true, connecting: false, tunnelStatus: data.status });
+    } else if (data.status === 'disconnected') {
+      appState.setState({ connected: false, connecting: false, tunnelStatus: 'disconnected' });
+    }
+  });
+
+  // RDP disconnected
+  window.electronAPI.onRdpDisconnected((data) => {
+    console.log('RDP disconnected:', data);
+    appState.setState({
+      connected: false,
+      connecting: false,
+      rdpConnected: false,
+      tunnelStatus: 'disconnected'
+    });
+    showStatus('RDP session ended, tunnel closed', 'info');
+  });
+
+  // Errors
+  window.electronAPI.onError((data) => {
+    console.error('Error from main process:', data);
+    showError(data.message);
+  });
+}
+
+/**
+ * Handle connect button click
+ */
+async function handleConnect() {
+  const hostname = hostnameInput.value.trim();
+
+  if (!hostname) {
+    showError('Please enter a hostname');
+    return;
+  }
+
+  try {
+    appState.setState({ connecting: true, hostname });
+    updateButtonStates();
+    showStatus('Connecting to tunnel...', 'info');
+
+    const result = await window.electronAPI.startTunnel(hostname);
+
+    if (result.success) {
+      // Save config
+      await window.electronAPI.saveConfig(hostname);
+      appState.setState({ connected: true, connecting: false });
+      showStatus('Tunnel started, launching RDP...', 'success');
+    } else {
+      throw new Error(result.error);
+    }
+  } catch (error) {
+    appState.setState({ connecting: false, connected: false });
+    showError('Failed to start tunnel: ' + error.message);
+  }
+
+  updateButtonStates();
+}
+
+/**
+ * Handle disconnect button click
+ */
+async function handleDisconnect() {
+  try {
+    showStatus('Disconnecting...', 'info');
+    const result = await window.electronAPI.stopTunnel();
+
+    if (result.success) {
+      appState.setState({ connected: false, tunnelStatus: 'disconnected' });
+      showStatus('Tunnel disconnected', 'info');
+    } else {
+      throw new Error(result.error);
+    }
+  } catch (error) {
+    showError('Failed to stop tunnel: ' + error.message);
+  }
+
+  updateButtonStates();
+}
+
+/**
+ * Update connection UI based on state
+ */
+function updateConnectionUI(state) {
+  updateButtonStates();
+  updateConnectionStatusIndicator(state);
+}
+
+/**
+ * Update button states
+ */
+function updateButtonStates() {
+  const state = appState.getState();
+
+  connectBtn.disabled = state.connected || state.connecting;
+  disconnectBtn.disabled = !state.connected && !state.connecting;
+  hostnameInput.disabled = state.connected || state.connecting;
+}
+
+/**
+ * Update connection status indicator
+ */
+function updateConnectionStatusIndicator(state) {
+  connectionStatus.className = 'status';
+
+  if (state.connected) {
+    connectionStatus.classList.add('status-connected');
+    connectionStatus.querySelector('.status-text').textContent = 'Connected';
+  } else if (state.connecting) {
+    connectionStatus.classList.add('status-connecting');
+    connectionStatus.querySelector('.status-text').textContent = 'Connecting...';
+  } else {
+    connectionStatus.classList.add('status-disconnected');
+    connectionStatus.querySelector('.status-text').textContent = 'Disconnected';
+  }
+}
+
+/**
+ * Update status display from main process events
+ */
+function updateStatusDisplay(status, message) {
+  const statusClass = {
+    'starting': 'info',
+    'established': 'success',
+    'connected': 'success',
+    'disconnected': 'info',
+    'error': 'error',
+    'timeout': 'warning'
+  }[status] || 'info';
+
+  showStatus(message, statusClass);
+}
+
+/**
+ * Show status message
+ */
+function showStatus(message, type = 'info') {
+  statusMessage.className = 'status-details ' + type;
+  statusMessage.textContent = message;
+
+  // Auto-clear info messages after 5 seconds
+  if (type === 'info' || type === 'success') {
+    setTimeout(() => {
+      if (statusMessage.textContent === message) {
+        statusMessage.textContent = '';
+      }
+    }, 5000);
+  }
+}
+
+/**
+ * Show error message
+ */
+function showError(message) {
+  showStatus(message, 'error');
+}

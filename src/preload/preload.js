@@ -1,0 +1,36 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+// Expose protected methods that allow the renderer process to use
+// the ipcRenderer without exposing the entire object
+contextBridge.exposeInMainWorld('electronAPI', {
+  // Tunnel operations
+  startTunnel: (hostname) => ipcRenderer.invoke('tunnel:start', hostname),
+  stopTunnel: () => ipcRenderer.invoke('tunnel:stop'),
+  getTunnelStatus: () => ipcRenderer.invoke('tunnel:get-status'),
+
+  // Config operations
+  loadConfig: () => ipcRenderer.invoke('config:load'),
+  saveConfig: (hostname) => ipcRenderer.invoke('config:save', hostname),
+
+  // Diagnostics
+  dnsLookup: (hostname) => ipcRenderer.invoke('diagnostics:dns-lookup', hostname),
+  checkCloudflared: () => ipcRenderer.invoke('diagnostics:check-cloudflared'),
+  getProcessInfo: () => ipcRenderer.invoke('diagnostics:get-process-info'),
+
+  // Utility
+  openExternal: (url) => ipcRenderer.invoke('utility:open-external', url),
+
+  // Event listeners (Main → Renderer)
+  onTunnelStatusChanged: (callback) => {
+    ipcRenderer.on('tunnel:status-changed', (_event, data) => callback(data));
+  },
+  onRdpDisconnected: (callback) => {
+    ipcRenderer.on('rdp:disconnected', (_event, data) => callback(data));
+  },
+  onError: (callback) => {
+    ipcRenderer.on('error:occurred', (_event, data) => callback(data));
+  },
+
+  // Cleanup listeners
+  removeAllListeners: (channel) => ipcRenderer.removeAllListeners(channel)
+});

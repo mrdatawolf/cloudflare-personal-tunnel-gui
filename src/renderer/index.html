@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cloudflare Tunnel Manager</title>
+  <link rel="stylesheet" href="styles/main.css">
+  <link rel="stylesheet" href="styles/tabs.css">
+  <link rel="stylesheet" href="styles/components.css">
+</head>
+<body>
+  <!-- Tab Navigation -->
+  <div class="tab-bar">
+    <button class="tab-button active" data-tab="connection">Connection</button>
+    <button class="tab-button" data-tab="diagnostics">Diagnostics</button>
+    <button id="help-btn" class="help-button" title="Setup Guide">?</button>
+  </div>
+
+  <!-- Connection Tab -->
+  <div id="connection-tab" class="tab-content active">
+    <div class="connection-form">
+      <h2>Cloudflare Tunnel Connection</h2>
+
+      <div class="form-group">
+        <label for="hostname">Tunnel Hostname:</label>
+        <input type="text" id="hostname" placeholder="example.biztechro.com" autocomplete="off">
+        <p class="help-text">Enter your Cloudflare tunnel hostname</p>
+      </div>
+
+      <div class="button-group">
+        <button id="connect-btn" class="btn primary">Connect</button>
+        <button id="disconnect-btn" class="btn danger" disabled>Disconnect</button>
+      </div>
+
+      <div class="status-panel">
+        <h3>Connection Status</h3>
+        <div id="connection-status" class="status status-disconnected">
+          <span class="status-indicator"></span>
+          <span class="status-text">Disconnected</span>
+        </div>
+        <div id="status-message" class="status-details"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Diagnostics Tab -->
+  <div id="diagnostics-tab" class="tab-content">
+    <h2>System Diagnostics</h2>
+
+    <!-- Cloudflared Check -->
+    <div class="diagnostic-section">
+      <h3>Cloudflared Installation</h3>
+      <button id="check-cloudflared-btn" class="btn secondary">Check Installation</button>
+      <div id="cloudflared-result" class="diagnostic-result"></div>
+    </div>
+
+    <!-- DNS Verification -->
+    <div class="diagnostic-section">
+      <h3>DNS Lookup Verification</h3>
+      <div class="form-group inline">
+        <input type="text" id="dns-hostname" placeholder="Enter hostname" autocomplete="off">
+        <button id="dns-lookup-btn" class="btn secondary">Verify DNS</button>
+      </div>
+      <div id="dns-result" class="diagnostic-result"></div>
+    </div>
+
+    <!-- Process Monitoring -->
+    <div class="diagnostic-section">
+      <h3>Process Monitoring</h3>
+      <button id="refresh-processes-btn" class="btn secondary">Refresh</button>
+      <div id="process-info" class="diagnostic-result">
+        <div class="process-item">
+          <strong>Cloudflared:</strong> <span id="cloudflared-status">Not Running</span>
+        </div>
+        <div class="process-item">
+          <strong>RDP Session:</strong> <span id="rdp-status">Not Connected</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Setup Guide Modal -->
+  <div id="setup-modal" class="modal">
+    <div class="modal-content">
+      <span class="close-modal">&times;</span>
+      <h2>Cloudflare Tunnel Setup Guide</h2>
+
+      <div class="guide-section">
+        <h3>Prerequisites</h3>
+        <ul>
+          <li>Cloudflare account with a domain</li>
+          <li>RDP enabled on the remote PC</li>
+          <li>Administrator access on both PCs</li>
+        </ul>
+      </div>
+
+      <div class="guide-section">
+        <h3>Step 1: Create Tunnel in Cloudflare Zero Trust</h3>
+        <ol>
+          <li>Navigate to <strong>Zero Trust → Networks → Tunnels</strong></li>
+          <li>Click <strong>Create a Tunnel</strong>, select <strong>Cloudflared</strong></li>
+          <li>Name it (e.g., <code>username-business-RDP</code>)</li>
+          <li>Download the MSI installer</li>
+          <li>Copy the provided command to a text file</li>
+        </ol>
+      </div>
+
+      <div class="guide-section">
+        <h3>Step 2: Configure Public Hostname</h3>
+        <ol>
+          <li>Set Subdomain (e.g., <code>username-business</code>)</li>
+          <li>Select your domain from the dropdown</li>
+          <li>Set Service Type to <strong>RDP</strong></li>
+          <li>Set URL to <code>localhost:3389</code></li>
+          <li>Click <strong>Save tunnel</strong></li>
+        </ol>
+        <p class="note">Note: The tunnel will show as inactive until you complete the installation.</p>
+      </div>
+
+      <div class="guide-section">
+        <h3>Step 3: Setup Access Policy</h3>
+        <ol>
+          <li>Go to <strong>Access → Applications</strong></li>
+          <li>Click <strong>Add an application</strong></li>
+          <li>Select <strong>Self-Hosted</strong></li>
+          <li>Enter Application name (e.g., <code>username-business</code>)</li>
+          <li>Set Session Duration to <strong>6 hours</strong></li>
+          <li>Add the Public Hostname you created in Step 2</li>
+        </ol>
+      </div>
+
+      <div class="guide-section">
+        <h3>Step 4: Configure Access Rules</h3>
+        <ol>
+          <li>Under Access Policy, select <strong>Create New Policy</strong></li>
+          <li>Name the policy</li>
+          <li>Action: <strong>Allow</strong></li>
+          <li>Session Duration: <strong>6 hours</strong></li>
+          <li>Under Add Rules:
+            <ul>
+              <li>Selector: <strong>Emails</strong></li>
+              <li>Value: Enter the user's email</li>
+            </ul>
+          </li>
+          <li>Click <strong>Save</strong></li>
+        </ol>
+      </div>
+
+      <div class="guide-section">
+        <h3>Step 5: Install Cloudflared on Remote PC</h3>
+        <ol>
+          <li>Transfer the MSI file to the <strong>remote PC</strong> (via USB or download)</li>
+          <li>Install the MSI file</li>
+          <li>Open Command Prompt as <strong>Administrator</strong></li>
+          <li>Run the command you saved from Step 1</li>
+          <li>Verify the tunnel shows as <strong>Healthy</strong> in Cloudflare dashboard</li>
+        </ol>
+      </div>
+
+      <div class="guide-section">
+        <h3>Step 6: Install Cloudflared on Client PC (This Computer)</h3>
+        <ol>
+          <li>Download cloudflared from: <a href="https://github.com/cloudflare/cloudflared/releases" class="external-link">GitHub Releases</a></li>
+          <li>Install the MSI file</li>
+          <li>Verify installation by opening Command Prompt and running: <code>cloudflared --version</code></li>
+          <li>Use the Diagnostics tab to verify installation</li>
+        </ol>
+      </div>
+
+      <div class="guide-section">
+        <h3>Step 7: Connect Using This Application</h3>
+        <ol>
+          <li>Enter your tunnel hostname in the Connection tab (e.g., <code>username-business.yourdomain.com</code>)</li>
+          <li>Click <strong>Connect</strong></li>
+          <li>The tunnel will start and RDP will launch automatically</li>
+          <li>Authenticate via Cloudflare browser verification</li>
+          <li>Enter your Windows credentials when prompted</li>
+          <li>When you close RDP, the tunnel will automatically close</li>
+        </ol>
+      </div>
+
+      <div class="guide-section warning">
+        <h3>⚠ Important Notes</h3>
+        <ul>
+          <li>Keep your tunnel hostname secure</li>
+          <li>Only authorize trusted email addresses in Access Policy</li>
+          <li>The remote PC must remain on and cloudflared must be running</li>
+          <li>DNS propagation may take a few minutes</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cloudflared Installation Helper Modal -->
+  <div id="install-helper-modal" class="modal">
+    <div class="modal-content">
+      <span class="close-modal">&times;</span>
+      <h2>Installing Cloudflared</h2>
+
+      <div class="guide-section">
+        <h3>Windows Installation</h3>
+        <ol>
+          <li><strong>Download</strong> the latest Windows MSI installer:
+            <br><a href="https://github.com/cloudflare/cloudflared/releases" class="external-link">https://github.com/cloudflare/cloudflared/releases</a>
+          </li>
+          <li>Look for the file named <code>cloudflared-windows-amd64.msi</code></li>
+          <li><strong>Run</strong> the MSI installer</li>
+          <li>Follow the installation wizard</li>
+          <li><strong>Verify</strong> installation:
+            <ul>
+              <li>Open Command Prompt</li>
+              <li>Type: <code>cloudflared --version</code></li>
+              <li>You should see the version number</li>
+            </ul>
+          </li>
+        </ol>
+      </div>
+
+      <div class="guide-section">
+        <h3>Alternative: Using Package Manager</h3>
+        <p>If you have <strong>winget</strong> installed:</p>
+        <pre><code>winget install cloudflare.cloudflared</code></pre>
+
+        <p>If you have <strong>Chocolatey</strong> installed:</p>
+        <pre><code>choco install cloudflared</code></pre>
+      </div>
+
+      <div class="guide-section">
+        <h3>Troubleshooting</h3>
+        <ul>
+          <li><strong>Command not found:</strong> Restart your computer after installation</li>
+          <li><strong>PATH issues:</strong> The installer should add cloudflared to PATH automatically</li>
+          <li><strong>Still having issues:</strong> Try reinstalling the MSI as Administrator</li>
+        </ul>
+      </div>
+
+      <div class="guide-section">
+        <p><strong>After installation:</strong> Use the Diagnostics tab to verify cloudflared is properly installed.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="js/ui-state.js"></script>
+  <script src="js/connection-tab.js"></script>
+  <script src="js/diagnostics-tab.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
