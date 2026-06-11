@@ -1,6 +1,36 @@
 const { spawn, exec } = require('child_process');
 const { BrowserWindow } = require('electron');
-const { RDP_LOCAL_PORT } = require('./constants');
+const {
+  RDP_LOCAL_PORT,
+  STARTUP_TIMEOUT_MS,
+  MAX_RECONNECT_ATTEMPTS,
+  RECONNECT_DELAY_MS,
+  OUTPUT_BUFFER_MAX_CHARS
+} = require('./constants');
+
+// Matches cloudflared's "open this URL to authenticate" prompt and captures the URL.
+const AUTH_URL_PATTERN = /A browser window should have opened at the following URL:\s*(\S+)\s*If the browser failed to open/i;
+
+// This boilerplate always contains the word "failed", so output containing it
+// must never be classified as an error by ERROR_LOG_PATTERN below.
+const AUTH_URL_BOILERPLATE_PATTERN = /browser (window|failed)/i;
+
+// cloudflared's structured logger marks real problems with these level tags
+// (e.g. "... ERR Failed to connect error=..."). A naive search for the words
+// "error"/"failed" anywhere in the output also matches normal informational
+// text, so match on the log-level markers instead.
+const ERROR_LOG_PATTERN = /\b(ERR|FATAL|FTL|PANIC)\b|^Error:/im;
+
+// Loose set of phrases cloudflared has used to indicate the local proxy/tunnel
+// is up and ready to accept connections.
+const ESTABLISHED_PATTERNS = [
+  /connection.*registered/i,
+  /registered.*connection/i,
+  /connection established/i,
+  /tunnel.*ready/i,
+  /started running connection/i,
+  /listening/i
+];
 
 class ProcessManager {
   constructor() {
@@ -10,6 +40,14 @@ class ProcessManager {
     this.rdpMonitorInterval = null;
     this.wasRdpRunning = false;
     this.currentHostname = null;
+
+    this.outputBuffer = '';
+    this.authUrlSent = false;
+    this.userInitiatedStop = false;
+    this.reconnectAttempts = 0;
+    this.reconnectTimer = null;
+    this.startupTimer = null;
+    this.startTunnelResolve = null;
   }
 
   /**
@@ -24,8 +62,16 @@ class ProcessManager {
 
     this.currentHostname = hostname;
     this.tunnelEstablished = false;
+    this.userInitiatedStop = false;
+    this.authUrlSent = false;
+    this.outputBuffer = '';
 
     return new Promise((resolve) => {
+      this.startTunnelResolve = (result) => {
+        this.startTunnelResolve = null;
+        resolve(result);
+      };
+
       try {
         const args = [
           'access',
@@ -43,69 +89,101 @@ class ProcessManager {
 
         this.sendStatusUpdate('starting', `Starting tunnel to ${hostname}...`);
 
-        // Monitor stdout for tunnel establishment
-        this.cloudflaredProcess.stdout.on('data', (data) => {
-          const output = data.toString();
-          console.log('[Cloudflared stdout]:', output);
-
-          // Look for success indicators
-          if (!this.tunnelEstablished &&
-              (output.includes('Connection') ||
-               output.includes('registered') ||
-               output.includes('ready') ||
-               output.toLowerCase().includes('tunnel'))) {
-            this.tunnelEstablished = true;
-            this.sendStatusUpdate('established', 'Tunnel established, launching RDP...');
-            this.launchRDP();
-            resolve({ success: true, message: 'Tunnel started successfully' });
-          }
-        });
-
-        // Monitor stderr for errors
-        this.cloudflaredProcess.stderr.on('data', (data) => {
-          const error = data.toString();
-          console.error('[Cloudflared stderr]:', error);
-
-          // Don't treat all stderr as errors (cloudflared logs to stderr)
-          // Only send critical errors
-          if (error.toLowerCase().includes('error') || error.toLowerCase().includes('failed')) {
-            this.sendError('tunnel', error);
-          }
-        });
+        // cloudflared writes most of its status/log output to stderr, but
+        // handle both streams identically since we classify by content.
+        this.cloudflaredProcess.stdout.on('data', (data) => this.handleProcessOutput(data));
+        this.cloudflaredProcess.stderr.on('data', (data) => this.handleProcessOutput(data));
 
         // Monitor process exit
         this.cloudflaredProcess.on('exit', (code, signal) => {
           console.log(`[Cloudflared] Process exited with code ${code}, signal ${signal}`);
-          this.handleCloudflaredExit(code, signal);
-
-          if (!this.tunnelEstablished) {
-            resolve({
-              success: false,
-              error: `Cloudflared exited unexpectedly (code: ${code})`
-            });
-          }
+          this.handleCloudflaredExit(code);
         });
 
         this.cloudflaredProcess.on('error', (error) => {
           console.error('[Cloudflared] Spawn error:', error);
           this.sendError('tunnel', error.message);
-          resolve({ success: false, error: error.message });
+          if (this.startTunnelResolve) {
+            this.startTunnelResolve({ success: false, error: error.message });
+          }
         });
 
-        // Timeout if tunnel doesn't establish in 30 seconds
-        setTimeout(() => {
-          if (!this.tunnelEstablished) {
-            this.sendStatusUpdate('timeout', 'Tunnel connection timeout - launching RDP anyway...');
+        // Fallback: if no explicit "established" signal is seen, launch RDP
+        // anyway after a short wait - the local proxy listener is normally
+        // ready almost immediately after spawn.
+        this.startupTimer = setTimeout(() => {
+          this.startupTimer = null;
+          if (!this.tunnelEstablished && this.cloudflaredProcess) {
+            this.sendStatusUpdate('timeout', 'Tunnel connection not confirmed - launching RDP anyway...');
             this.launchRDP();
-            resolve({ success: true, message: 'Tunnel started (connection not confirmed)' });
+            if (this.startTunnelResolve) {
+              this.startTunnelResolve({ success: true, message: 'Tunnel started (connection not confirmed)' });
+            }
           }
-        }, 30000);
+        }, STARTUP_TIMEOUT_MS);
 
       } catch (error) {
         console.error('[ProcessManager] Error starting tunnel:', error);
-        resolve({ success: false, error: error.message });
+        if (this.startTunnelResolve) {
+          this.startTunnelResolve({ success: false, error: error.message });
+        }
       }
     });
+  }
+
+  /**
+   * Handle a chunk of stdout/stderr output from cloudflared
+   * @param {Buffer} data
+   */
+  handleProcessOutput(data) {
+    const text = data.toString();
+    console.log('[Cloudflared]:', text);
+
+    // Keep a rolling buffer so multi-line messages split across chunks
+    // (like the auth URL prompt) can still be matched.
+    this.outputBuffer = (this.outputBuffer + text).slice(-OUTPUT_BUFFER_MAX_CHARS);
+
+    // Cloudflare Access auth prompt - surface it as a clickable link instead
+    // of a wall of text, and instead of misclassifying it as an error.
+    if (!this.authUrlSent) {
+      const match = this.outputBuffer.match(AUTH_URL_PATTERN);
+      if (match) {
+        this.authUrlSent = true;
+        this.sendAuthRequired(match[1]);
+      }
+    }
+
+    if (!this.tunnelEstablished && ESTABLISHED_PATTERNS.some((re) => re.test(text))) {
+      this.markTunnelEstablished();
+    }
+
+    if (!AUTH_URL_BOILERPLATE_PATTERN.test(text) && ERROR_LOG_PATTERN.test(text)) {
+      this.sendError('tunnel', text.trim());
+    }
+  }
+
+  /**
+   * Mark the tunnel as established, launch RDP, and resolve startTunnel()
+   */
+  markTunnelEstablished() {
+    if (this.tunnelEstablished) {
+      return;
+    }
+
+    this.tunnelEstablished = true;
+    this.reconnectAttempts = 0;
+
+    if (this.startupTimer) {
+      clearTimeout(this.startupTimer);
+      this.startupTimer = null;
+    }
+
+    this.sendStatusUpdate('established', 'Tunnel established, launching RDP...');
+    this.launchRDP();
+
+    if (this.startTunnelResolve) {
+      this.startTunnelResolve({ success: true, message: 'Tunnel started successfully' });
+    }
   }
 
   /**
@@ -172,11 +250,7 @@ class ProcessManager {
   handleRdpDisconnected() {
     console.log('[ProcessManager] Handling RDP disconnection');
 
-    // Stop monitoring
-    if (this.rdpMonitorInterval) {
-      clearInterval(this.rdpMonitorInterval);
-      this.rdpMonitorInterval = null;
-    }
+    this.stopRdpMonitoring();
 
     // Notify renderer
     const mainWindow = BrowserWindow.getAllWindows()[0];
@@ -192,22 +266,87 @@ class ProcessManager {
 
   /**
    * Handle cloudflared process exit
+   * @param {number|null} code
    */
-  handleCloudflaredExit(code, signal) {
+  handleCloudflaredExit(code) {
     this.cloudflaredProcess = null;
     this.tunnelEstablished = false;
 
-    if (code !== 0 && code !== null) {
-      this.sendStatusUpdate('error', `Tunnel closed unexpectedly (code: ${code})`);
+    if (this.startupTimer) {
+      clearTimeout(this.startupTimer);
+      this.startupTimer = null;
+    }
+
+    if (this.startTunnelResolve) {
+      this.startTunnelResolve({
+        success: false,
+        error: `Cloudflared exited unexpectedly (code: ${code})`
+      });
+    }
+
+    if (this.userInitiatedStop) {
+      // stopCloudflared() already reported the disconnect status
+      this.stopRdpMonitoring();
+      return;
+    }
+
+    const exitedWithError = code !== 0 && code !== null;
+
+    if (exitedWithError && this.reconnectAttempts < MAX_RECONNECT_ATTEMPTS) {
+      this.scheduleReconnect();
+      return;
+    }
+
+    if (exitedWithError) {
+      this.sendStatusUpdate('error', this.reconnectAttempts > 0
+        ? 'Tunnel connection lost and could not be re-established. Please reconnect manually.'
+        : `Tunnel closed unexpectedly (code: ${code})`);
     } else {
       this.sendStatusUpdate('disconnected', 'Tunnel closed');
     }
+
+    this.reconnectAttempts = 0;
+    this.stopRdpMonitoring();
+  }
+
+  /**
+   * Schedule an automatic reconnect attempt after an unexpected disconnect.
+   * Does nothing if the user already requested a disconnect.
+   */
+  scheduleReconnect() {
+    this.reconnectAttempts++;
+
+    this.sendStatusUpdate('reconnecting',
+      `Connection lost. Reconnecting (attempt ${this.reconnectAttempts}/${MAX_RECONNECT_ATTEMPTS})...`);
+
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+
+      if (this.userInitiatedStop || !this.currentHostname) {
+        return;
+      }
+
+      this.startTunnel(this.currentHostname);
+    }, RECONNECT_DELAY_MS);
   }
 
   /**
    * Stop the cloudflared process
    */
   async stopCloudflared() {
+    this.userInitiatedStop = true;
+    this.reconnectAttempts = 0;
+
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+
+    if (this.startupTimer) {
+      clearTimeout(this.startupTimer);
+      this.startupTimer = null;
+    }
+
     if (this.cloudflaredProcess) {
       try {
         // Use taskkill to ensure process tree is killed
@@ -227,11 +366,7 @@ class ProcessManager {
       }
     }
 
-    // Stop RDP monitoring
-    if (this.rdpMonitorInterval) {
-      clearInterval(this.rdpMonitorInterval);
-      this.rdpMonitorInterval = null;
-    }
+    this.stopRdpMonitoring();
   }
 
   /**
@@ -240,12 +375,23 @@ class ProcessManager {
   async stopAll() {
     console.log('[ProcessManager] Stopping all processes');
 
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+
+    this.stopRdpMonitoring();
+    await this.stopCloudflared();
+  }
+
+  /**
+   * Stop RDP process monitoring
+   */
+  stopRdpMonitoring() {
     if (this.rdpMonitorInterval) {
       clearInterval(this.rdpMonitorInterval);
       this.rdpMonitorInterval = null;
     }
-
-    await this.stopCloudflared();
   }
 
   /**
@@ -285,6 +431,19 @@ class ProcessManager {
       mainWindow.webContents.send('tunnel:status-changed', {
         status,
         message,
+        timestamp: new Date().toISOString()
+      });
+    }
+  }
+
+  /**
+   * Send the Cloudflare Access authentication URL to the renderer
+   */
+  sendAuthRequired(url) {
+    const mainWindow = BrowserWindow.getAllWindows()[0];
+    if (mainWindow) {
+      mainWindow.webContents.send('tunnel:auth-required', {
+        url,
         timestamp: new Date().toISOString()
       });
     }

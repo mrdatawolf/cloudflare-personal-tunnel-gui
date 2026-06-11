@@ -24,9 +24,26 @@ const CLOUDFLARED_DOWNLOAD_URL = 'https://github.com/cloudflare/cloudflared/rele
 const RDP_LOCAL_PORT = 3388;
 const RDP_REMOTE_PORT = 3389;
 
+// How long to wait for an explicit "tunnel established" signal from cloudflared
+// before launching RDP anyway. The local proxy listener is normally ready almost
+// immediately, so this is just a safety margin, not the typical wait.
+const STARTUP_TIMEOUT_MS = 10000;
+
+// Automatic reconnect settings for unexpected tunnel drops (e.g. sleep/wake,
+// brief network blips). Does not apply to user-initiated disconnects.
+const MAX_RECONNECT_ATTEMPTS = 3;
+const RECONNECT_DELAY_MS = 3000;
+
+// Cap on how much cloudflared output is buffered for multi-line message matching
+const OUTPUT_BUFFER_MAX_CHARS = 10000;
+
 module.exports = {
   CLOUDFLARE_IPV4_RANGES,
   CLOUDFLARED_DOWNLOAD_URL,
   RDP_LOCAL_PORT,
-  RDP_REMOTE_PORT
+  RDP_REMOTE_PORT,
+  STARTUP_TIMEOUT_MS,
+  MAX_RECONNECT_ATTEMPTS,
+  RECONNECT_DELAY_MS,
+  OUTPUT_BUFFER_MAX_CHARS
 };
