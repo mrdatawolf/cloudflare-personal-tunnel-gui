@@ -27,6 +27,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onRdpDisconnected: (callback) => {
     ipcRenderer.on('rdp:disconnected', (_event, data) => callback(data));
   },
+  onAuthRequired: (callback) => {
+    ipcRenderer.on('tunnel:auth-required', (_event, data) => callback(data));
+  },
   onError: (callback) => {
     ipcRenderer.on('error:occurred', (_event, data) => callback(data));
   },

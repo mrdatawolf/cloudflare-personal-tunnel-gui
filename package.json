@@ -1,6 +1,6 @@
 {
   "name": "cloudflare-tunnel-gui",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "GUI to make connecting between two of your devices easier to manage via Cloudflare tunnels",
   "main": "src/main/index.js",
   "scripts": {

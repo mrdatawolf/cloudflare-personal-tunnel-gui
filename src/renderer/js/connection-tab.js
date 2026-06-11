@@ -68,6 +68,10 @@ function setupMainProcessListeners() {
       appState.setState({ connected: true, connecting: false, tunnelStatus: data.status });
     } else if (data.status === 'disconnected') {
       appState.setState({ connected: false, connecting: false, tunnelStatus: 'disconnected' });
+    } else if (data.status === 'reconnecting') {
+      appState.setState({ connected: false, connecting: true, tunnelStatus: 'reconnecting' });
+    } else if (data.status === 'error') {
+      appState.setState({ connected: false, connecting: false, tunnelStatus: 'error' });
     }
   });
 
@@ -81,6 +85,12 @@ function setupMainProcessListeners() {
       tunnelStatus: 'disconnected'
     });
     showStatus('RDP session ended, tunnel closed', 'info');
+  });
+
+  // Cloudflare Access requires browser authentication
+  window.electronAPI.onAuthRequired((data) => {
+    console.log('Authentication required:', data);
+    showAuthPrompt(data.url);
   });
 
   // Errors
@@ -192,7 +202,8 @@ function updateStatusDisplay(status, message) {
     'connected': 'success',
     'disconnected': 'info',
     'error': 'error',
-    'timeout': 'warning'
+    'timeout': 'warning',
+    'reconnecting': 'warning'
   }[status] || 'info';
 
   showStatus(message, statusClass);
@@ -220,4 +231,27 @@ function showStatus(message, type = 'info') {
  */
 function showError(message) {
   showStatus(message, 'error');
+}
+
+/**
+ * Show the Cloudflare Access authentication prompt with a clickable link,
+ * instead of dumping the raw auth URL as text.
+ */
+function showAuthPrompt(url) {
+  statusMessage.className = 'status-details info';
+  statusMessage.textContent = '';
+
+  const text = document.createElement('p');
+  text.textContent = 'Cloudflare Access requires authentication to continue.';
+
+  const link = document.createElement('button');
+  link.type = 'button';
+  link.className = 'btn helper';
+  link.textContent = 'Open Authentication Page';
+  link.addEventListener('click', () => {
+    window.electronAPI.openExternal(url);
+  });
+
+  statusMessage.appendChild(text);
+  statusMessage.appendChild(link);
 }
