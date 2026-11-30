@@ -1,6 +1,6 @@
 # Cloudflare Personal Tunnel GUI
 
-A Windows GUI application for managing Cloudflare tunnels with automatic RDP connection handling.
+A Windows and Linux GUI application for managing Cloudflare tunnels with automatic RDP connection handling.
 
 ## Features
 
@@ -14,7 +14,12 @@ A Windows GUI application for managing Cloudflare tunnels with automatic RDP con
 
 ## Prerequisites
 
-- **Windows OS** (required for RDP functionality)
+- **Windows** (uses the built-in Remote Desktop Connection, `mstsc.exe`), or
+- **Linux** with an RDP client installed. The app uses the first one it finds:
+  1. **Remmina** (`sudo apt install remmina`)
+  2. **FreeRDP** (`xfreerdp` or `xfreerdp3`, e.g. `sudo apt install freerdp3-x11`)
+
+  If neither is installed, the tunnel still starts and the app shows a warning; you can connect any RDP client to `localhost:3388` yourself.
 - **Node.js** (v16 or later)
 - **Cloudflared** must be installed and available in PATH
   - Download from: https://github.com/cloudflare/cloudflared/releases
@@ -59,6 +64,11 @@ npm run build-installer
 npm run build
 ```
 
+**Linux (AppImage + .deb):**
+```bash
+npm run build-linux
+```
+
 ### Output
 
 Builds are created in the `dist/` folder:
@@ -94,7 +104,8 @@ The standalone executable includes:
 
 The application saves your last used hostname to:
 ```
-C:\Users\<username>\AppData\Roaming\cloudflare-tunnel-gui\config.json
+Windows: C:\Users\<username>\AppData\Roaming\cloudflare-tunnel-gui\config.json
+Linux:   ~/.config/cloudflare-tunnel-gui/config.json
 ```
 
 ## Cloudflare Tunnel Setup
@@ -148,7 +159,8 @@ This application requires a pre-configured Cloudflare tunnel. Here's a summary o
 
 ### RDP doesn't launch
 - Ensure the tunnel is established first
-- Check that mstsc.exe is available (built into Windows)
+- Windows: check that mstsc.exe is available (built into Windows)
+- Linux: install Remmina or FreeRDP (see Prerequisites); the app checks for `remmina`, then `xfreerdp`, then `xfreerdp3` on your PATH
 - Verify port 3388 is not already in use
 
 ### Tunnel disconnects unexpectedly

@@ -7,6 +7,7 @@ const {
   RECONNECT_DELAY_MS,
   OUTPUT_BUFFER_MAX_CHARS
 } = require('./constants');
+const { resolveRdpClient, noRdpClientMessage, isProcessRunning } = require('./rdp-client');
 
 // Matches cloudflared's "open this URL to authenticate" prompt and captures the URL.
 const AUTH_URL_PATTERN = /A browser window should have opened at the following URL:\s*(\S+)\s*If the browser failed to open/i;
@@ -36,6 +37,7 @@ class ProcessManager {
   constructor() {
     this.cloudflaredProcess = null;
     this.rdpProcess = null;
+    this.rdpClient = null;
     this.tunnelEstablished = false;
     this.rdpMonitorInterval = null;
     this.wasRdpRunning = false;
@@ -115,9 +117,13 @@ class ProcessManager {
           this.startupTimer = null;
           if (!this.tunnelEstablished && this.cloudflaredProcess) {
             this.sendStatusUpdate('timeout', 'Tunnel connection not confirmed - launching RDP anyway...');
-            this.launchRDP();
+            const rdp = this.launchRDP();
             if (this.startTunnelResolve) {
-              this.startTunnelResolve({ success: true, message: 'Tunnel started (connection not confirmed)' });
+              this.startTunnelResolve({
+                success: true,
+                message: 'Tunnel started (connection not confirmed)',
+                warning: rdp.warning
+              });
             }
           }
         }, STARTUP_TIMEOUT_MS);
@@ -179,39 +185,67 @@ class ProcessManager {
     }
 
     this.sendStatusUpdate('established', 'Tunnel established, launching RDP...');
-    this.launchRDP();
+    const rdp = this.launchRDP();
 
     if (this.startTunnelResolve) {
-      this.startTunnelResolve({ success: true, message: 'Tunnel started successfully' });
+      this.startTunnelResolve({
+        success: true,
+        message: 'Tunnel started successfully',
+        warning: rdp.warning
+      });
     }
   }
 
   /**
-   * Launch the RDP client
+   * Launch the RDP client for this platform (mstsc on Windows; Remmina, then
+   * FreeRDP on Linux). If none is available, warn and leave the tunnel up so
+   * the user can connect with a client of their choice.
+   * @returns {{launched: boolean, warning?: string}}
    */
   launchRDP() {
+    const client = resolveRdpClient();
+
+    if (!client) {
+      const warning = noRdpClientMessage();
+      console.warn('[ProcessManager]', warning);
+      this.sendStatusUpdate('rdp-unavailable', warning);
+      return { launched: false, warning };
+    }
+
+    this.rdpClient = client;
+
     try {
-      this.rdpProcess = spawn('mstsc.exe', [`/v:localhost:${RDP_LOCAL_PORT}`], {
+      this.rdpProcess = spawn(client.command, client.args, {
         windowsHide: false,
         detached: true,
         stdio: 'ignore'
       });
 
+      // A missing/unlaunchable binary is reported asynchronously via 'error',
+      // not thrown - without this handler it would crash the main process.
+      this.rdpProcess.on('error', (error) => {
+        console.error(`[ProcessManager] Error launching ${client.name}:`, error);
+        this.stopRdpMonitoring();
+        this.sendError('rdp', `Failed to launch ${client.name}: ${error.message}`);
+      });
+
       this.rdpProcess.unref(); // Allow parent to exit independently
 
-      this.sendStatusUpdate('connected', 'RDP session launched');
+      this.sendStatusUpdate('connected', `RDP session launched (${client.name})`);
 
       // Start monitoring RDP process
       this.startRdpMonitoring();
 
+      return { launched: true };
     } catch (error) {
       console.error('[ProcessManager] Error launching RDP:', error);
       this.sendError('rdp', `Failed to launch RDP: ${error.message}`);
+      return { launched: false };
     }
   }
 
   /**
-   * Monitor RDP process by polling for mstsc.exe
+   * Monitor the RDP client by polling for its process
    */
   startRdpMonitoring() {
     if (this.rdpMonitorInterval) {
@@ -224,16 +258,18 @@ class ProcessManager {
   }
 
   /**
-   * Check if RDP is running via tasklist
+   * Check whether the RDP client is still running
    */
   checkRdpRunning() {
-    exec('tasklist /FI "IMAGENAME eq mstsc.exe" /FO CSV /NH', (error, stdout) => {
+    if (!this.rdpClient) {
+      return;
+    }
+
+    isProcessRunning(this.rdpClient.processName, (error, isRunning) => {
       if (error) {
         console.error('[RDP Monitor] Error checking RDP:', error);
         return;
       }
-
-      const isRunning = stdout.includes('mstsc.exe');
 
       if (!isRunning && this.wasRdpRunning) {
         console.log('[RDP Monitor] RDP session ended');
@@ -349,13 +385,19 @@ class ProcessManager {
 
     if (this.cloudflaredProcess) {
       try {
-        // Use taskkill to ensure process tree is killed
-        const pid = this.cloudflaredProcess.pid;
-        exec(`taskkill /pid ${pid} /T /F`, (error) => {
-          if (error) {
-            console.error('[ProcessManager] Error killing cloudflared:', error);
-          }
-        });
+        if (process.platform === 'win32') {
+          // Use taskkill to ensure process tree is killed
+          const pid = this.cloudflaredProcess.pid;
+          exec(`taskkill /pid ${pid} /T /F`, (error) => {
+            if (error) {
+              console.error('[ProcessManager] Error killing cloudflared:', error);
+            }
+          });
+        } else {
+          // cloudflared is spawned directly (no shell), so there is no
+          // process tree to clean up - SIGTERM lets it shut down gracefully.
+          this.cloudflaredProcess.kill('SIGTERM');
+        }
 
         this.cloudflaredProcess = null;
         this.tunnelEstablished = false;
@@ -417,7 +459,8 @@ class ProcessManager {
         established: this.tunnelEstablished
       },
       rdp: {
-        connected: this.wasRdpRunning
+        connected: this.wasRdpRunning,
+        client: this.rdpClient?.name || null
       }
     };
   }

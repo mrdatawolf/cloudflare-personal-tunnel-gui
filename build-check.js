@@ -79,5 +79,6 @@ if (hasErrors) {
   console.log('  npm run build-portable   - Create portable .exe');
   console.log('  npm run build-installer  - Create NSIS installer');
   console.log('  npm run build            - Create both');
+  console.log('  npm run build-linux      - Create Linux AppImage + .deb');
   process.exit(0);
 }

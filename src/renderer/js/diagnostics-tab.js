@@ -185,7 +185,7 @@ async function refreshProcessInfo() {
 
       // Update RDP status
       if (info.rdp.connected) {
-        rdpStatus.textContent = 'Connected';
+        rdpStatus.textContent = info.rdp.client ? `Connected (${info.rdp.client})` : 'Connected';
         rdpStatus.className = 'status-running';
       } else {
         rdpStatus.textContent = 'Not Connected';

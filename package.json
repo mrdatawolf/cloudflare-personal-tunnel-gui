@@ -8,10 +8,12 @@
     "build": "electron-builder build --win --x64",
     "build-portable": "electron-builder build --win portable --x64",
     "build-installer": "electron-builder build --win nsis --x64",
+    "build-linux": "electron-builder build --linux AppImage deb --x64",
     "check": "node build-check.js",
     "prebuild": "node build-check.js",
     "prebuild-portable": "node build-check.js",
-    "prebuild-installer": "node build-check.js"
+    "prebuild-installer": "node build-check.js",
+    "prebuild-linux": "node build-check.js"
   },
   "keywords": [
     "cloudflare",
@@ -21,10 +23,9 @@
   ],
   "author": "",
   "license": "MIT",
-  "dependencies": {},
   "devDependencies": {
-    "electron": "^28.0.0",
-    "electron-builder": "^24.0.0"
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
   },
   "build": {
     "appId": "com.cloudflare.tunnel.gui",
@@ -56,6 +57,25 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Cloudflare Tunnel Manager"
     },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": ["x64"]
+        },
+        {
+          "target": "deb",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "build/icon.png",
+      "category": "Network",
+      "artifactName": "${productName}-${version}-${arch}.${ext}",
+      "maintainer": "Patrick Moon"
+    },
+    "deb": {
+      "recommends": ["cloudflared", "remmina | freerdp3-x11 | freerdp2-x11"]
+    },
     "files": [
       "src/**/*",
       "package.json",
@@ -69,5 +89,8 @@
       "output": "dist",
       "buildResources": "build"
     }
+  },
+  "overrides": {
+    "global-agent": "^4.1.8"
   }
 }

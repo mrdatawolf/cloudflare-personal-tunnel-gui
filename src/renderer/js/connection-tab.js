@@ -122,7 +122,11 @@ async function handleConnect() {
       // Save config
       await window.electronAPI.saveConfig(hostname);
       appState.setState({ connected: true, connecting: false });
-      showStatus('Tunnel started, launching RDP...', 'success');
+      if (result.warning) {
+        showStatus(result.warning, 'warning');
+      } else {
+        showStatus('Tunnel started, launching RDP...', 'success');
+      }
     } else {
       throw new Error(result.error);
     }
@@ -203,7 +207,8 @@ function updateStatusDisplay(status, message) {
     'disconnected': 'info',
     'error': 'error',
     'timeout': 'warning',
-    'reconnecting': 'warning'
+    'reconnecting': 'warning',
+    'rdp-unavailable': 'warning'
   }[status] || 'info';
 
   showStatus(message, statusClass);
