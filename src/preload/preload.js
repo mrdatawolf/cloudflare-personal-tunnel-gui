@@ -17,8 +17,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
   checkCloudflared: () => ipcRenderer.invoke('diagnostics:check-cloudflared'),
   getProcessInfo: () => ipcRenderer.invoke('diagnostics:get-process-info'),
 
+  // Startup checks
+  runPrechecks: (hostname) => ipcRenderer.invoke('prechecks:run', hostname),
+
+  // Theme ('system' | 'light' | 'dark')
+  getTheme: () => ipcRenderer.invoke('theme:get'),
+  setTheme: (theme) => ipcRenderer.invoke('theme:set', theme),
+
   // Utility
   openExternal: (url) => ipcRenderer.invoke('utility:open-external', url),
+  copyText: (text) => ipcRenderer.invoke('utility:copy-text', text),
 
   // Event listeners (Main → Renderer)
   onTunnelStatusChanged: (callback) => {

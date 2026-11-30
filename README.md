@@ -9,7 +9,8 @@ A Windows and Linux GUI application for managing Cloudflare tunnels with automat
 - Auto-close tunnel when RDP session ends
 - Save last used tunnel hostname
 - DNS verification to ensure hostname points to Cloudflare
-- Cloudflared installation checker
+- Startup checks with a setup helper (cloudflared, RDP client, hostname, DNS, local port) that shows the exact install commands for your system
+- Follows the desktop's light/dark mode, with a System / Light / Dark override
 - Real-time process monitoring
 
 ## Prerequisites

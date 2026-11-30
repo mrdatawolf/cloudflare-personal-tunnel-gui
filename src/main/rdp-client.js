@@ -122,4 +122,4 @@ function isProcessRunning(processName, callback) {
   });
 }
 
-module.exports = { resolveRdpClient, noRdpClientMessage, isProcessRunning };
+module.exports = { resolveRdpClient, noRdpClientMessage, isProcessRunning, findExecutable };

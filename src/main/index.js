@@ -1,16 +1,20 @@
 const { app, BrowserWindow } = require('electron');
 const path = require('path');
-const { setupIpcHandlers } = require('./ipc-handlers');
+const { setupIpcHandlers, applyTheme, currentWindowBackground } = require('./ipc-handlers');
+const { configManager } = require('./config-manager');
 
 let mainWindow;
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 900,
-    height: 1024,
-    minWidth: 600,
-    minHeight: 800,
+    width: 820,
+    height: 760,
+    minWidth: 560,
+    minHeight: 600,
     title: 'Cloudflare Tunnel Manager',
+    backgroundColor: currentWindowBackground(),
+    autoHideMenuBar: true,
+    show: false,
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -20,6 +24,9 @@ function createWindow() {
   });
 
   mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
+
+  // Avoid a flash of unstyled/wrong-theme content on startup
+  mainWindow.once('ready-to-show', () => mainWindow.show());
 
   // Open DevTools in development (uncomment to debug)
   // mainWindow.webContents.openDevTools();
@@ -32,7 +39,11 @@ function createWindow() {
 // Initialize IPC handlers
 setupIpcHandlers();
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  // Apply the saved theme before the window exists so it opens in the right colors
+  const config = await configManager.load().catch(() => ({ theme: 'system' }));
+  applyTheme(config.theme);
+
   createWindow();
 
   app.on('activate', () => {

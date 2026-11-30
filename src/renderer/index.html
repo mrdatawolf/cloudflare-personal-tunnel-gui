@@ -5,247 +5,335 @@
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
   <title>Cloudflare Tunnel Manager</title>
   <link rel="stylesheet" href="styles/main.css">
-  <link rel="stylesheet" href="styles/tabs.css">
   <link rel="stylesheet" href="styles/components.css">
 </head>
 <body>
-  <!-- Tab Navigation -->
-  <div class="tab-bar">
-    <button class="tab-button active" data-tab="connection">Connection</button>
-    <button class="tab-button" data-tab="diagnostics">Diagnostics</button>
-    <button id="help-btn" class="help-button" title="Setup Guide">?</button>
+  <!-- Icon sprite: referenced with <svg><use href="#i-name"/></svg> -->
+  <svg xmlns="http://www.w3.org/2000/svg" class="icon-sprite" aria-hidden="true">
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.5 6.3L3 16M3 12a9 9 0 0 1 15.5-6.3L21 8"/><path d="M21 3v5h-5M3 21v-5h5"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+  </svg>
+
+  <!-- Header -->
+  <header class="app-header">
+    <div class="brand">
+      <span class="brand-mark"><svg class="icon"><use href="#i-cloud"/></svg></span>
+      <span class="brand-name">Tunnel Manager</span>
+    </div>
+
+    <nav class="tab-bar" role="tablist" aria-label="Sections">
+      <button class="tab-button active" role="tab" aria-selected="true" data-tab="connection">Connection</button>
+      <button class="tab-button" role="tab" aria-selected="false" data-tab="guide" id="guide-tab-btn" hidden>
+        Admin setup
+      </button>
+      <button class="tab-button" role="tab" aria-selected="false" data-tab="diagnostics">Diagnostics</button>
+    </nav>
+
+    <div class="header-actions">
+      <div class="segmented" role="group" aria-label="Theme" id="theme-switch">
+        <button type="button" data-theme="system" title="Follow system theme" aria-label="System theme"><svg class="icon"><use href="#i-monitor"/></svg></button>
+        <button type="button" data-theme="light" title="Light theme" aria-label="Light theme"><svg class="icon"><use href="#i-sun"/></svg></button>
+        <button type="button" data-theme="dark" title="Dark theme" aria-label="Dark theme"><svg class="icon"><use href="#i-moon"/></svg></button>
+      </div>
+      <button id="run-checks-btn" class="icon-btn" title="Run setup checks" aria-label="Run setup checks">
+        <svg class="icon"><use href="#i-shield"/></svg>
+        <span id="checks-badge" class="icon-badge" hidden></span>
+      </button>
+      <button id="help-btn" class="icon-btn" title="Admin setup guide" aria-label="Admin setup guide">
+        <svg class="icon"><use href="#i-help"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Non-blocking check warnings -->
+  <div id="check-banner" class="banner" role="status" hidden>
+    <svg class="icon"><use href="#i-alert"/></svg>
+    <span id="check-banner-text"></span>
+    <button id="check-banner-btn" type="button" class="btn ghost small">Review</button>
   </div>
 
-  <!-- Connection Tab -->
-  <div id="connection-tab" class="tab-content active">
-    <div class="connection-form">
-      <h2>Cloudflare Tunnel Connection</h2>
-
-      <div class="form-group">
-        <label for="hostname">Tunnel Hostname:</label>
-        <input type="text" id="hostname" placeholder="example.biztechro.com" autocomplete="off">
-        <p class="help-text">Enter your Cloudflare tunnel hostname</p>
-      </div>
-
-      <div class="button-group">
-        <button id="connect-btn" class="btn primary">Connect</button>
-        <button id="disconnect-btn" class="btn danger" disabled>Disconnect</button>
-      </div>
-
-      <div class="status-panel">
-        <h3>Connection Status</h3>
-        <div id="connection-status" class="status status-disconnected">
-          <span class="status-indicator"></span>
-          <span class="status-text">Disconnected</span>
+  <main class="app-main">
+    <!-- Connection Tab -->
+    <section id="connection-tab" class="tab-content active" role="tabpanel">
+      <div class="card connection-card">
+        <div id="connection-status" class="status-hero status-disconnected">
+          <span class="status-orb"><span class="status-indicator"></span></span>
+          <div class="status-copy">
+            <div class="status-text">Disconnected</div>
+            <div id="status-sub" class="status-sub">Ready when you are</div>
+          </div>
         </div>
-        <div id="status-message" class="status-details"></div>
-      </div>
-    </div>
-  </div>
 
-  <!-- Diagnostics Tab -->
-  <div id="diagnostics-tab" class="tab-content">
-    <h2>System Diagnostics</h2>
-
-    <!-- Cloudflared Check -->
-    <div class="diagnostic-section">
-      <h3>Cloudflared Installation</h3>
-      <button id="check-cloudflared-btn" class="btn secondary">Check Installation</button>
-      <div id="cloudflared-result" class="diagnostic-result"></div>
-    </div>
-
-    <!-- DNS Verification -->
-    <div class="diagnostic-section">
-      <h3>DNS Lookup Verification</h3>
-      <div class="form-group inline">
-        <input type="text" id="dns-hostname" placeholder="Enter hostname" autocomplete="off">
-        <button id="dns-lookup-btn" class="btn secondary">Verify DNS</button>
-      </div>
-      <div id="dns-result" class="diagnostic-result"></div>
-    </div>
-
-    <!-- Process Monitoring -->
-    <div class="diagnostic-section">
-      <h3>Process Monitoring</h3>
-      <button id="refresh-processes-btn" class="btn secondary">Refresh</button>
-      <div id="process-info" class="diagnostic-result">
-        <div class="process-item">
-          <strong>Cloudflared:</strong> <span id="cloudflared-status">Not Running</span>
+        <div class="form-group">
+          <label for="hostname">Tunnel hostname</label>
+          <input type="text" id="hostname" placeholder="username-business.yourdomain.com"
+                 autocomplete="off" spellcheck="false">
+          <p class="help-text">The public hostname of your Cloudflare tunnel.</p>
         </div>
-        <div class="process-item">
-          <strong>RDP Session:</strong> <span id="rdp-status">Not Connected</span>
+
+        <div class="button-group">
+          <button id="connect-btn" class="btn primary large">Connect</button>
+          <button id="disconnect-btn" class="btn danger large" hidden>Disconnect</button>
         </div>
-      </div>
-    </div>
-  </div>
 
-  <!-- Setup Guide Modal -->
-  <div id="setup-modal" class="modal">
-    <div class="modal-content">
-      <span class="close-modal">&times;</span>
-      <h2>Cloudflare Tunnel Setup Guide</h2>
-
-      <div class="guide-section">
-        <h3>Prerequisites</h3>
-        <ul>
-          <li>Cloudflare account with a domain</li>
-          <li>RDP enabled on the remote PC</li>
-          <li>Administrator access on both PCs</li>
-        </ul>
+        <div id="status-message" class="status-details" aria-live="polite"></div>
       </div>
 
-      <div class="guide-section">
-        <h3>Step 1: Create Tunnel in Cloudflare Zero Trust</h3>
-        <ol>
-          <li>Navigate to <strong>Zero Trust → Networks → Tunnels</strong></li>
-          <li>Click <strong>Create a Tunnel</strong>, select <strong>Cloudflared</strong></li>
-          <li>Name it (e.g., <code>username-business-RDP</code>)</li>
-          <li>Download the MSI installer</li>
-          <li>Copy the provided command to a text file</li>
-        </ol>
+      <p class="footnote">
+        Remote Desktop opens automatically once the tunnel is up, and the tunnel closes when you end the session.
+      </p>
+    </section>
+
+    <!-- Diagnostics Tab -->
+    <section id="diagnostics-tab" class="tab-content" role="tabpanel">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3>System checks</h3>
+            <p class="card-sub">Everything this app needs to connect.</p>
+          </div>
+          <button id="diag-run-checks-btn" class="btn secondary small">
+            <svg class="icon"><use href="#i-refresh"/></svg>Re-run
+          </button>
+        </div>
+        <ul id="diag-checks" class="check-list compact"></ul>
+        <button id="diag-open-helper-btn" type="button" class="btn link" hidden>Show fixes</button>
       </div>
 
-      <div class="guide-section">
-        <h3>Step 2: Configure Public Hostname</h3>
-        <ol>
-          <li>Set Subdomain (e.g., <code>username-business</code>)</li>
-          <li>Select your domain from the dropdown</li>
-          <li>Set Service Type to <strong>RDP</strong></li>
-          <li>Set URL to <code>localhost:3389</code></li>
-          <li>Click <strong>Save tunnel</strong></li>
-        </ol>
-        <p class="note">Note: The tunnel will show as inactive until you complete the installation.</p>
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3>DNS lookup</h3>
+            <p class="card-sub">Confirm a hostname points at Cloudflare.</p>
+          </div>
+        </div>
+        <div class="input-row">
+          <input type="text" id="dns-hostname" placeholder="Hostname (defaults to the one above)"
+                 autocomplete="off" spellcheck="false">
+          <button id="dns-lookup-btn" class="btn secondary">Verify</button>
+        </div>
+        <div id="dns-result" class="diagnostic-result"></div>
       </div>
 
-      <div class="guide-section">
-        <h3>Step 3: Setup Access Policy</h3>
-        <ol>
-          <li>Go to <strong>Access → Applications</strong></li>
-          <li>Click <strong>Add an application</strong></li>
-          <li>Select <strong>Self-Hosted</strong></li>
-          <li>Enter Application name (e.g., <code>username-business</code>)</li>
-          <li>Set Session Duration to <strong>6 hours</strong></li>
-          <li>Add the Public Hostname you created in Step 2</li>
-        </ol>
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3>Processes</h3>
+            <p class="card-sub">Updates every few seconds.</p>
+          </div>
+          <button id="refresh-processes-btn" class="btn secondary small">
+            <svg class="icon"><use href="#i-refresh"/></svg>Refresh
+          </button>
+        </div>
+        <dl id="process-info" class="kv-list">
+          <div class="kv"><dt>cloudflared</dt><dd id="cloudflared-status">Not running</dd></div>
+          <div class="kv"><dt>RDP session</dt><dd id="rdp-status">Not connected</dd></div>
+        </dl>
       </div>
 
-      <div class="guide-section">
-        <h3>Step 4: Configure Access Rules</h3>
-        <ol>
-          <li>Under Access Policy, select <strong>Create New Policy</strong></li>
-          <li>Name the policy</li>
-          <li>Action: <strong>Allow</strong></li>
-          <li>Session Duration: <strong>6 hours</strong></li>
-          <li>Under Add Rules:
+      <p class="footnote">
+        Setting up a new tunnel? <button type="button" class="btn link inline" data-open-guide="overview">Cloudflare setup guide (for admins)</button>
+      </p>
+    </section>
+
+    <!-- Admin setup guide -->
+    <section id="guide-tab" class="tab-content wide" role="tabpanel">
+      <div class="guide-intro">
+        <span class="pill">For admins</span>
+        <h2>Cloudflare tunnel setup</h2>
+        <p class="card-sub">
+          One-time setup in Cloudflare Zero Trust and on the remote PC. If someone set this up for you,
+          you only need the hostname they gave you.
+        </p>
+      </div>
+
+      <div class="guide-layout">
+        <nav class="guide-steps" aria-label="Setup steps">
+          <ol id="guide-step-list"></ol>
+          <p class="guide-progress" id="guide-progress"></p>
+        </nav>
+
+        <div class="card guide-panel">
+          <article class="guide-step" data-step="overview" data-title="Before you start">
+            <h3>Before you start</h3>
             <ul>
-              <li>Selector: <strong>Emails</strong></li>
-              <li>Value: Enter the user's email</li>
+              <li>Cloudflare account with a domain</li>
+              <li>RDP enabled on the remote PC</li>
+              <li>Administrator access on the remote PC</li>
             </ul>
-          </li>
-          <li>Click <strong>Save</strong></li>
-        </ol>
-      </div>
+            <div class="callout warning">
+              <svg class="icon"><use href="#i-alert"/></svg>
+              <div>
+                <strong>Keep in mind</strong>
+                <ul>
+                  <li>Only authorize trusted email addresses in the Access policy</li>
+                  <li>The remote PC must stay on with cloudflared running</li>
+                  <li>DNS changes can take a few minutes to propagate</li>
+                </ul>
+              </div>
+            </div>
+          </article>
 
-      <div class="guide-section">
-        <h3>Step 5: Install Cloudflared on Remote PC</h3>
-        <ol>
-          <li>Transfer the MSI file to the <strong>remote PC</strong> (via USB or download)</li>
-          <li>Install the MSI file</li>
-          <li>Open Command Prompt as <strong>Administrator</strong></li>
-          <li>Run the command you saved from Step 1</li>
-          <li>Verify the tunnel shows as <strong>Healthy</strong> in Cloudflare dashboard</li>
-        </ol>
-      </div>
+          <article class="guide-step" data-step="tunnel" data-title="Create the tunnel">
+            <h3>Create a tunnel in Cloudflare Zero Trust</h3>
+            <ol>
+              <li>Navigate to <strong>Zero Trust → Networks → Tunnels</strong></li>
+              <li>Click <strong>Create a Tunnel</strong>, select <strong>Cloudflared</strong></li>
+              <li>Name it (e.g., <code>username-business-RDP</code>)</li>
+              <li>Download the MSI installer for the remote PC</li>
+              <li>Copy the provided command to a text file</li>
+            </ol>
+          </article>
 
-      <div class="guide-section">
-        <h3>Step 6: Install Cloudflared on Client PC (This Computer)</h3>
-        <ol>
-          <li>Download cloudflared from: <a href="https://github.com/cloudflare/cloudflared/releases" class="external-link">GitHub Releases</a></li>
-          <li>Install the MSI file</li>
-          <li>Verify installation by opening Command Prompt and running: <code>cloudflared --version</code></li>
-          <li>Use the Diagnostics tab to verify installation</li>
-        </ol>
-      </div>
+          <article class="guide-step" data-step="public-hostname" data-title="Public hostname">
+            <h3>Configure the public hostname</h3>
+            <ol>
+              <li>Set Subdomain (e.g., <code>username-business</code>)</li>
+              <li>Select your domain from the dropdown</li>
+              <li>Set Service Type to <strong>RDP</strong></li>
+              <li>Set URL to <code>localhost:3389</code></li>
+              <li>Click <strong>Save tunnel</strong></li>
+            </ol>
+            <p class="note">The tunnel shows as inactive until the remote PC is set up.</p>
+          </article>
 
-      <div class="guide-section">
-        <h3>Step 7: Connect Using This Application</h3>
-        <ol>
-          <li>Enter your tunnel hostname in the Connection tab (e.g., <code>username-business.yourdomain.com</code>)</li>
-          <li>Click <strong>Connect</strong></li>
-          <li>The tunnel will start and RDP will launch automatically</li>
-          <li>Authenticate via Cloudflare browser verification</li>
-          <li>Enter your Windows credentials when prompted</li>
-          <li>When you close RDP, the tunnel will automatically close</li>
-        </ol>
-      </div>
+          <article class="guide-step" data-step="access-app" data-title="Access application">
+            <h3>Set up an Access application</h3>
+            <ol>
+              <li>Go to <strong>Access → Applications</strong></li>
+              <li>Click <strong>Add an application</strong> and select <strong>Self-Hosted</strong></li>
+              <li>Enter an application name (e.g., <code>username-business</code>)</li>
+              <li>Set Session Duration to <strong>6 hours</strong></li>
+              <li>Add the public hostname you created in the previous step</li>
+            </ol>
+          </article>
 
-      <div class="guide-section warning">
-        <h3>⚠ Important Notes</h3>
-        <ul>
-          <li>Keep your tunnel hostname secure</li>
-          <li>Only authorize trusted email addresses in Access Policy</li>
-          <li>The remote PC must remain on and cloudflared must be running</li>
-          <li>DNS propagation may take a few minutes</li>
-        </ul>
+          <article class="guide-step" data-step="access-policy" data-title="Access rules">
+            <h3>Configure access rules</h3>
+            <ol>
+              <li>Under Access Policy, select <strong>Create New Policy</strong> and name it</li>
+              <li>Action: <strong>Allow</strong>, Session Duration: <strong>6 hours</strong></li>
+              <li>Add a rule — Selector: <strong>Emails</strong>, Value: the user's email</li>
+              <li>Click <strong>Save</strong></li>
+            </ol>
+          </article>
+
+          <article class="guide-step" data-step="remote-pc" data-title="Remote PC">
+            <h3>Install cloudflared on the remote PC</h3>
+            <ol>
+              <li>Copy the MSI to the <strong>remote PC</strong> and install it</li>
+              <li>Open Command Prompt as <strong>Administrator</strong></li>
+              <li>Run the command you saved when creating the tunnel</li>
+              <li>Check the tunnel shows as <strong>Healthy</strong> in the Cloudflare dashboard</li>
+            </ol>
+          </article>
+
+          <article class="guide-step" data-step="this-pc" data-title="This computer">
+            <h3>Set up this computer</h3>
+            <ol>
+              <li>Click <button type="button" class="btn link inline" data-run-checks>Run setup checks</button> —
+                they show the exact install commands for cloudflared and an RDP client on this system</li>
+              <li>Or use the
+                <a href="https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/" class="external-link">official cloudflared downloads</a></li>
+              <li>Enter the tunnel's public hostname when the checks ask for it</li>
+            </ol>
+          </article>
+
+          <article class="guide-step" data-step="connect" data-title="Connect">
+            <h3>Connect</h3>
+            <ol>
+              <li>Enter your tunnel hostname (e.g., <code>username-business.yourdomain.com</code>) and click <strong>Connect</strong></li>
+              <li>Authenticate in the browser when Cloudflare asks</li>
+              <li>Sign in to the remote PC in the RDP window</li>
+              <li>When you close RDP, the tunnel closes automatically</li>
+            </ol>
+          </article>
+
+          <footer class="guide-nav">
+            <label class="check-toggle">
+              <input type="checkbox" id="guide-step-done">
+              <span>Mark this step done</span>
+            </label>
+            <div class="guide-nav-buttons">
+              <button type="button" class="btn secondary" id="guide-prev">Back</button>
+              <button type="button" class="btn primary" id="guide-next">Next</button>
+            </div>
+          </footer>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Startup checks / first-run setup -->
+  <dialog id="precheck-modal" class="modal" aria-labelledby="precheck-title">
+    <div class="modal-header">
+      <div>
+        <h2 id="precheck-title">Setup</h2>
+        <p id="precheck-summary" class="modal-sub"></p>
+      </div>
+      <div class="modal-header-actions">
+        <button type="button" class="btn primary small" data-intro-continue data-precheck-page="intro">Continue</button>
+        <button type="button" class="icon-btn close-modal" aria-label="Close"><svg class="icon"><use href="#i-x"/></svg></button>
       </div>
     </div>
-  </div>
 
-  <!-- Cloudflared Installation Helper Modal -->
-  <div id="install-helper-modal" class="modal">
-    <div class="modal-content">
-      <span class="close-modal">&times;</span>
-      <h2>Installing Cloudflared</h2>
-
-      <div class="guide-section">
-        <h3>Windows Installation</h3>
-        <ol>
-          <li><strong>Download</strong> the latest Windows MSI installer:
-            <br><a href="https://github.com/cloudflare/cloudflared/releases" class="external-link">https://github.com/cloudflare/cloudflared/releases</a>
-          </li>
-          <li>Look for the file named <code>cloudflared-windows-amd64.msi</code></li>
-          <li><strong>Run</strong> the MSI installer</li>
-          <li>Follow the installation wizard</li>
-          <li><strong>Verify</strong> installation:
-            <ul>
-              <li>Open Command Prompt</li>
-              <li>Type: <code>cloudflared --version</code></li>
-              <li>You should see the version number</li>
-            </ul>
-          </li>
-        </ol>
+    <!-- Page 1 (first run only): make sure the Cloudflare side exists -->
+    <div class="modal-body intro" data-precheck-page="intro">
+      <div class="callout info">
+        <svg class="icon"><use href="#i-shield"/></svg>
+        <div>
+          <strong>This app connects to a Cloudflare tunnel that an admin sets up first.</strong>
+          <p>If that's already done, continue to set up this computer. If you're not sure, ask whoever manages your Cloudflare account.</p>
+        </div>
       </div>
 
-      <div class="guide-section">
-        <h3>Alternative: Using Package Manager</h3>
-        <p>If you have <strong>winget</strong> installed:</p>
-        <pre><code>winget install cloudflare.cloudflared</code></pre>
-
-        <p>If you have <strong>Chocolatey</strong> installed:</p>
-        <pre><code>choco install cloudflared</code></pre>
-      </div>
-
-      <div class="guide-section">
-        <h3>Troubleshooting</h3>
-        <ul>
-          <li><strong>Command not found:</strong> Restart your computer after installation</li>
-          <li><strong>PATH issues:</strong> The installer should add cloudflared to PATH automatically</li>
-          <li><strong>Still having issues:</strong> Try reinstalling the MSI as Administrator</li>
-        </ul>
-      </div>
-
-      <div class="guide-section">
-        <p><strong>After installation:</strong> Use the Diagnostics tab to verify cloudflared is properly installed.</p>
-      </div>
+      <h3>The admin setup provides</h3>
+      <ul class="intro-list">
+        <li><svg class="icon"><use href="#i-check"/></svg><span>A Cloudflare tunnel running on the remote PC, showing <strong>Healthy</strong></span></li>
+        <li><svg class="icon"><use href="#i-check"/></svg><span>A public hostname for it with service type <strong>RDP</strong> → <code>localhost:3389</code></span></li>
+        <li><svg class="icon"><use href="#i-check"/></svg><span>An Access application and policy that allows your email address</span></li>
+        <li><svg class="icon"><use href="#i-check"/></svg><span>The hostname you'll enter here, e.g. <code>username-business.yourdomain.com</code></span></li>
+      </ul>
     </div>
-  </div>
+
+    <!-- Page 2: checks for this computer -->
+    <div class="modal-body" data-precheck-page="checks">
+      <ul id="precheck-list" class="check-list"></ul>
+    </div>
+
+    <div class="modal-footer" data-precheck-page="intro">
+      <button type="button" class="btn secondary" data-open-guide="overview">Open admin setup guide</button>
+      <button type="button" class="btn primary" data-intro-continue>Continue</button>
+    </div>
+    <div class="modal-footer" data-precheck-page="checks">
+      <button id="precheck-rerun-btn" type="button" class="btn secondary">
+        <svg class="icon"><use href="#i-refresh"/></svg>Re-check
+      </button>
+      <button id="precheck-done-btn" type="button" class="btn primary">Continue</button>
+    </div>
+  </dialog>
 
   <!-- Scripts -->
+  <script src="js/dom-utils.js"></script>
   <script src="js/ui-state.js"></script>
   <script src="js/connection-tab.js"></script>
   <script src="js/diagnostics-tab.js"></script>
+  <script src="js/precheck.js"></script>
+  <script src="js/guide-tab.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

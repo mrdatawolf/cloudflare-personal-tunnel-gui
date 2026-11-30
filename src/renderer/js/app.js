@@ -1,105 +1,120 @@
 /**
- * Main application initialization
+ * Main application initialization: tabs, dialogs, theme switch
  */
 
 // Tab switching
 function initTabSwitching() {
   const tabButtons = document.querySelectorAll('.tab-button');
-  const tabContents = document.querySelectorAll('.tab-content');
 
   tabButtons.forEach(button => {
-    button.addEventListener('click', () => {
-      const tabName = button.dataset.tab;
-
-      // Remove active class from all buttons and contents
-      tabButtons.forEach(btn => btn.classList.remove('active'));
-      tabContents.forEach(content => content.classList.remove('active'));
-
-      // Add active class to clicked button and corresponding content
-      button.classList.add('active');
-      document.getElementById(`${tabName}-tab`).classList.add('active');
-    });
+    button.addEventListener('click', () => showTab(button.dataset.tab));
   });
 }
 
-// Modal management
+function showTab(tabName) {
+  document.querySelectorAll('.tab-button').forEach(btn => {
+    const active = btn.dataset.tab === tabName;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', String(active));
+  });
+  document.querySelectorAll('.tab-content').forEach(content => {
+    content.classList.toggle('active', content.id === `${tabName}-tab`);
+  });
+}
+
+// Dialogs (native <dialog>: backdrop, focus handling and Esc come for free)
 function initModals() {
-  const setupModal = document.getElementById('setup-modal');
-  const installHelperModal = document.getElementById('install-helper-modal');
-  const helpBtn = document.getElementById('help-btn');
+  document.getElementById('help-btn').addEventListener('click', () => openGuide());
 
-  // Help button click - show setup guide
-  helpBtn.addEventListener('click', () => {
-    showModal('setup-modal');
+  document.querySelectorAll('.close-modal').forEach(btn => {
+    btn.addEventListener('click', () => btn.closest('dialog').close());
   });
 
-  // Close buttons
-  const closeButtons = document.querySelectorAll('.close-modal');
-  closeButtons.forEach(btn => {
-    btn.addEventListener('click', () => {
-      closeAllModals();
+  // Click on the backdrop closes the dialog
+  document.querySelectorAll('dialog.modal').forEach(dialog => {
+    dialog.addEventListener('click', (event) => {
+      if (event.target !== dialog) return;
+      const rect = dialog.getBoundingClientRect();
+      const inside = event.clientX >= rect.left && event.clientX <= rect.right
+        && event.clientY >= rect.top && event.clientY <= rect.bottom;
+      if (!inside) dialog.close();
     });
   });
 
-  // Click outside modal to close
-  window.addEventListener('click', (event) => {
-    if (event.target.classList.contains('modal')) {
-      closeAllModals();
+  // External links anywhere in the page (including ones added later)
+  document.addEventListener('click', (event) => {
+    const link = event.target.closest('a.external-link');
+    if (!link) return;
+    event.preventDefault();
+    const url = link.getAttribute('href');
+    if (url) {
+      window.electronAPI.openExternal(url);
     }
-  });
-
-  // Handle external links in modals
-  const externalLinks = document.querySelectorAll('.external-link');
-  externalLinks.forEach(link => {
-    link.addEventListener('click', (e) => {
-      e.preventDefault();
-      const url = link.getAttribute('href');
-      if (url) {
-        window.electronAPI.openExternal(url);
-      }
-    });
   });
 }
 
 function showModal(modalId) {
   const modal = document.getElementById(modalId);
-  if (modal) {
-    modal.classList.add('show');
-  } else {
+  if (!modal) {
     console.error('Modal not found with id:', modalId);
+    return;
+  }
+  if (!modal.open) {
+    // Only one dialog at a time
+    closeAllModals();
+    modal.showModal();
+    // Don't start with a focus ring on the close button; real inputs
+    // (autofocus) keep their focus.
+    if (document.activeElement?.classList.contains('close-modal')) {
+      document.activeElement.blur();
+    }
   }
 }
 
 function closeAllModals() {
-  const modals = document.querySelectorAll('.modal');
-  modals.forEach(modal => modal.classList.remove('show'));
+  document.querySelectorAll('dialog.modal[open]').forEach(modal => modal.close());
 }
 
-// Global function to open external URLs
-function openExternal(url) {
-  // This uses the shell module - need to expose it via preload
-  window.electronAPI.openExternal?.(url) || console.log('Open:', url);
+// Theme switch (System / Light / Dark). The main process applies it via
+// nativeTheme, which drives prefers-color-scheme in the CSS.
+async function initThemeSwitch() {
+  const buttons = document.querySelectorAll('#theme-switch button');
+
+  const markActive = (theme) => {
+    buttons.forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.theme === theme)));
+  };
+
+  buttons.forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const result = await window.electronAPI.setTheme(btn.dataset.theme);
+      if (result.success) markActive(result.theme);
+    });
+  });
+
+  try {
+    const { theme } = await window.electronAPI.getTheme();
+    markActive(theme);
+  } catch (error) {
+    console.error('Failed to load theme:', error);
+    markActive('system');
+  }
 }
 
-// Make functions globally available for onclick handlers
+// Make functions globally available
 window.showModal = showModal;
-window.openExternal = openExternal;
+window.showTab = showTab;
 
 // Initialize app when DOM is loaded
 document.addEventListener('DOMContentLoaded', () => {
   console.log('Initializing Cloudflare Tunnel Manager...');
 
-  // Initialize tab switching
   initTabSwitching();
-
-  // Initialize modals
   initModals();
-
-  // Initialize connection tab
+  initThemeSwitch();
   initConnectionTab();
-
-  // Initialize diagnostics tab
   initDiagnosticsTab();
+  initGuideTab();
+  initPrechecks();
 
   console.log('Application initialized successfully');
 });

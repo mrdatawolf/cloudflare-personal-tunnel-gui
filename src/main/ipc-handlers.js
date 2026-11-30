@@ -1,8 +1,26 @@
-const { ipcMain, shell } = require('electron');
+const { ipcMain, shell, clipboard, nativeTheme, BrowserWindow } = require('electron');
 const { processManager } = require('./process-manager');
 const { configManager } = require('./config-manager');
 const { checkCloudflaredInstalled } = require('./cloudflared-checker');
 const { verifyDns } = require('./dns-verifier');
+const { runPrechecks } = require('./prechecks');
+
+const THEMES = ['system', 'light', 'dark'];
+
+// Window background per theme - shown before the page paints and while resizing.
+const WINDOW_BACKGROUND = { light: '#f6f7f9', dark: '#15171c' };
+
+/**
+ * Apply a theme preference: 'system' follows the desktop's dark-mode setting.
+ * @param {string} theme
+ */
+function applyTheme(theme) {
+  nativeTheme.themeSource = THEMES.includes(theme) ? theme : 'system';
+}
+
+function currentWindowBackground() {
+  return nativeTheme.shouldUseDarkColors ? WINDOW_BACKGROUND.dark : WINDOW_BACKGROUND.light;
+}
 
 /**
  * Validate hostname format
@@ -80,6 +98,9 @@ function setupIpcHandlers() {
 
   ipcMain.handle('config:save', async (event, hostname) => {
     try {
+      if (!validateHostname(hostname)) {
+        return { success: false, error: 'Invalid hostname format' };
+      }
       await configManager.save(hostname);
       return { success: true };
     } catch (error) {
@@ -123,7 +144,50 @@ function setupIpcHandlers() {
     }
   });
 
+  // Startup / on-demand environment checks
+  ipcMain.handle('prechecks:run', async (event, hostname) => {
+    try {
+      const override = typeof hostname === 'string' && validateHostname(hostname.trim())
+        ? hostname.trim()
+        : undefined;
+      return { success: true, ...(await runPrechecks(override)) };
+    } catch (error) {
+      console.error('[IPC] Error running prechecks:', error);
+      return { success: false, error: error.message };
+    }
+  });
+
+  // Theme
+  ipcMain.handle('theme:get', async () => {
+    const config = await configManager.load().catch(() => ({ theme: 'system' }));
+    return { theme: config.theme, dark: nativeTheme.shouldUseDarkColors };
+  });
+
+  ipcMain.handle('theme:set', async (event, theme) => {
+    if (!THEMES.includes(theme)) {
+      return { success: false, error: 'Invalid theme' };
+    }
+    applyTheme(theme);
+    await configManager.update({ theme });
+    return { success: true, theme, dark: nativeTheme.shouldUseDarkColors };
+  });
+
+  // Keep native window background in sync when the desktop theme changes
+  nativeTheme.on('updated', () => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      win.setBackgroundColor(currentWindowBackground());
+    }
+  });
+
   // Utility operations
+  ipcMain.handle('utility:copy-text', async (event, text) => {
+    if (typeof text !== 'string' || text.length > 10000) {
+      return { success: false, error: 'Invalid text' };
+    }
+    clipboard.writeText(text);
+    return { success: true };
+  });
+
   ipcMain.handle('utility:open-external', async (event, url) => {
     try {
       // Validate URL to prevent malicious links
@@ -147,4 +211,4 @@ function setupIpcHandlers() {
   console.log('[IPC] All handlers registered');
 }
 
-module.exports = { setupIpcHandlers };
+module.exports = { setupIpcHandlers, applyTheme, currentWindowBackground };

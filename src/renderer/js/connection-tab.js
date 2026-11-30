@@ -8,6 +8,7 @@ let connectBtn;
 let disconnectBtn;
 let connectionStatus;
 let statusMessage;
+let statusSub;
 
 /**
  * Initialize connection tab
@@ -18,13 +19,14 @@ function initConnectionTab() {
   disconnectBtn = document.getElementById('disconnect-btn');
   connectionStatus = document.getElementById('connection-status');
   statusMessage = document.getElementById('status-message');
+  statusSub = document.getElementById('status-sub');
 
   // Event listeners
   connectBtn.addEventListener('click', handleConnect);
   disconnectBtn.addEventListener('click', handleDisconnect);
 
   // Allow Enter key to connect
-  hostnameInput.addEventListener('keypress', (e) => {
+  hostnameInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !connectBtn.disabled) {
       handleConnect();
     }
@@ -47,8 +49,11 @@ async function loadSavedConfig() {
   try {
     const result = await window.electronAPI.loadConfig();
     if (result.success && result.config.lastHostname) {
-      hostnameInput.value = result.config.lastHostname;
-      appState.setState({ hostname: result.config.lastHostname });
+      // Don't clobber anything typed (or saved from the setup helper) meanwhile
+      if (!hostnameInput.value.trim()) {
+        hostnameInput.value = result.config.lastHostname;
+        appState.setState({ hostname: result.config.lastHostname });
+      }
     }
   } catch (error) {
     console.error('Failed to load config:', error);
@@ -108,6 +113,18 @@ async function handleConnect() {
 
   if (!hostname) {
     showError('Please enter a hostname');
+    hostnameInput.focus();
+    return;
+  }
+
+  if (!isValidHostname(hostname)) {
+    showError('That doesn\'t look like a hostname (e.g. username-business.yourdomain.com).');
+    hostnameInput.focus();
+    return;
+  }
+
+  // Missing cloudflared / busy port: open the setup helper instead of failing
+  if (await prechecksBlockConnect()) {
     return;
   }
 
@@ -173,26 +190,36 @@ function updateConnectionUI(state) {
 function updateButtonStates() {
   const state = appState.getState();
 
-  connectBtn.disabled = state.connected || state.connecting;
-  disconnectBtn.disabled = !state.connected && !state.connecting;
-  hostnameInput.disabled = state.connected || state.connecting;
+  const active = state.connected || state.connecting;
+
+  connectBtn.hidden = active;
+  disconnectBtn.hidden = !active;
+  const cancelling = state.connecting && !state.connected;
+  disconnectBtn.textContent = cancelling ? 'Cancel' : 'Disconnect';
+  disconnectBtn.className = `btn large ${cancelling ? 'secondary' : 'danger'}`;
+  hostnameInput.disabled = active;
 }
 
 /**
  * Update connection status indicator
  */
 function updateConnectionStatusIndicator(state) {
-  connectionStatus.className = 'status';
+  connectionStatus.className = 'status-hero';
+  const statusText = connectionStatus.querySelector('.status-text');
+  const hostname = state.hostname || hostnameInput.value.trim();
 
   if (state.connected) {
     connectionStatus.classList.add('status-connected');
-    connectionStatus.querySelector('.status-text').textContent = 'Connected';
+    statusText.textContent = 'Connected';
+    statusSub.textContent = hostname ? `Tunnel to ${hostname}` : 'Tunnel is up';
   } else if (state.connecting) {
     connectionStatus.classList.add('status-connecting');
-    connectionStatus.querySelector('.status-text').textContent = 'Connecting...';
+    statusText.textContent = state.tunnelStatus === 'reconnecting' ? 'Reconnecting…' : 'Connecting…';
+    statusSub.textContent = hostname ? `Opening a tunnel to ${hostname}` : 'Opening tunnel';
   } else {
     connectionStatus.classList.add('status-disconnected');
-    connectionStatus.querySelector('.status-text').textContent = 'Disconnected';
+    statusText.textContent = 'Disconnected';
+    statusSub.textContent = 'Ready when you are';
   }
 }
 
