@@ -214,18 +214,11 @@ code {
 }
 
 .brand-mark {
-  display: grid;
-  place-items: center;
+  display: block;
   width: 28px;
   height: 28px;
-  border-radius: 8px;
-  background: linear-gradient(135deg, #3b82f6, #1d4ed8);
-  color: #ffffff;
-}
-
-.brand-mark .icon {
-  width: 16px;
-  height: 16px;
+  object-fit: contain;
+  flex-shrink: 0;
 }
 
 /* Tabs */

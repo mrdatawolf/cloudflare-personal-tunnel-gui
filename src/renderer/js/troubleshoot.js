@@ -174,7 +174,7 @@ function formatProbe(result) {
 
 async function buildTroubleshootReport() {
   const { log } = await window.electronAPI.getSessionLog();
-  const sections = ['Cloudflare Tunnel Manager - troubleshooting report', `Generated: ${new Date().toISOString()}`];
+  const sections = ['VPN Tunnel GUI - troubleshooting report', `Generated: ${new Date().toISOString()}`];
 
   if (lastTroubleshoot) {
     const r = lastTroubleshoot;

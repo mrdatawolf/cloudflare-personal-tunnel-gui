@@ -1,6 +1,8 @@
-# Cloudflare Personal Tunnel GUI
+# VPN Tunnel GUI
 
-A Windows and Linux GUI application for managing Cloudflare tunnels with automatic RDP connection handling.
+A Windows and Linux GUI application for connecting to a remote PC over Remote Desktop through a Cloudflare Tunnel or UniFi Teleport VPN, with automatic RDP connection handling.
+
+(Formerly "Cloudflare Tunnel Manager". Settings from the old version are carried over automatically.)
 
 On a fresh setup, choose **Cloudflare Tunnel** or **UniFi Teleport**. Use the **Default … Change** button on the Connection tab to switch later. Each option keeps its own saved destination. Existing Cloudflare configurations with a saved hostname continue to use Cloudflare by default.
 
@@ -77,8 +79,8 @@ npm run build-linux
 ### Output
 
 Builds are created in the `dist/` folder:
-- `Cloudflare Tunnel Manager-1.0.0-Portable.exe` - Standalone portable app (~150-200 MB)
-- `Cloudflare Tunnel Manager-1.0.0-x64.exe` - NSIS installer
+- `VPN Tunnel GUI-1.0.0-Portable.exe` - Standalone portable app (~150-200 MB)
+- `VPN Tunnel GUI-1.0.0-x64.exe` - NSIS installer
 
 ### What's Included
 

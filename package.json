@@ -1,6 +1,6 @@
 {
   "name": "VPN-tunnel-gui",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "GUI to make connecting between two of your devices easier to manage via Cloudflare (or Unifi) tunnels",
   "main": "src/main/index.js",
   "scripts": {
@@ -16,6 +16,7 @@
     "prebuild-linux": "node build-check.js"
   },
   "keywords": [
+    "teleport",
     "cloudflare",
     "tunnel",
     "rdp",
@@ -29,7 +30,7 @@
   },
   "build": {
     "appId": "com.cloudflare.tunnel.gui",
-    "productName": "Cloudflare Tunnel Manager",
+    "productName": "VPN Tunnel GUI",
     "compression": "maximum",
     "asar": true,
     "win": {
@@ -43,7 +44,7 @@
           "arch": ["x64"]
         }
       ],
-      "icon": "build/icon.png",
+      "icon": "build/icon.ico",
       "artifactName": "${productName}-${version}-${arch}.${ext}",
       "requestedExecutionLevel": "asInvoker"
     },
@@ -55,7 +56,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Cloudflare Tunnel Manager"
+      "shortcutName": "VPN Tunnel GUI"
     },
     "linux": {
       "target": [
@@ -68,7 +69,7 @@
           "arch": ["x64"]
         }
       ],
-      "icon": "build/icon.png",
+      "icon": "build/icons",
       "category": "Network",
       "artifactName": "${productName}-${version}-${arch}.${ext}",
       "maintainer": "Patrick Moon"

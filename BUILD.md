@@ -1,6 +1,6 @@
 # Build Instructions
 
-This guide explains how to create a standalone executable for the Cloudflare Tunnel Manager.
+This guide explains how to create a standalone executable for VPN Tunnel GUI.
 
 ## Prerequisites
 
@@ -18,7 +18,7 @@ Creates a single `.exe` file with no installation required:
 npm run build-portable
 ```
 
-This creates: `dist/Cloudflare Tunnel Manager-1.0.0-Portable.exe`
+This creates: `dist/VPN Tunnel GUI-1.0.0-Portable.exe`
 
 **Features:**
 - ✅ Single executable file (~150-200 MB)
@@ -36,7 +36,7 @@ Creates a traditional Windows installer:
 npm run build-installer
 ```
 
-This creates: `dist/Cloudflare Tunnel Manager-1.0.0-x64.exe` (installer)
+This creates: `dist/VPN Tunnel GUI-1.0.0-x64.exe` (installer)
 
 **Features:**
 - ✅ Traditional Windows installation
@@ -69,8 +69,8 @@ All builds are created in the `dist/` folder:
 
 ```
 dist/
-├── Cloudflare Tunnel Manager-1.0.0-Portable.exe    (Portable version)
-├── Cloudflare Tunnel Manager-1.0.0-x64.exe         (NSIS installer)
+├── VPN Tunnel GUI-1.0.0-Portable.exe    (Portable version)
+├── VPN Tunnel GUI-1.0.0-x64.exe         (NSIS installer)
 └── win-unpacked/                                    (Unpacked files for testing)
 ```
 
@@ -109,13 +109,13 @@ The application includes:
 ### For End Users
 
 **Portable Version (Recommended):**
-1. Download `Cloudflare Tunnel Manager-1.0.0-Portable.exe`
+1. Download `VPN Tunnel GUI-1.0.0-Portable.exe`
 2. Place it in any folder (e.g., Desktop, Documents)
 3. Double-click to run
 4. No installation needed!
 
 **Installer Version:**
-1. Download `Cloudflare Tunnel Manager-1.0.0-x64.exe`
+1. Download `VPN Tunnel GUI-1.0.0-x64.exe`
 2. Run the installer
 3. Follow installation wizard
 4. Launch from Start Menu or Desktop shortcut
@@ -148,7 +148,7 @@ After building, test the executable:
 **Solution:** Run `npm install` to install dependencies
 
 **Issue:** `Icon file not found`
-**Solution:** Create `build/icon.png` (256x256 PNG) or remove icon reference
+**Solution:** Run `python3 build/make-icons.py` to regenerate `build/icon.ico`, `build/icons/` and `build/icon.png` (see build/README.md)
 
 ### Large File Size
 

@@ -109,7 +109,7 @@ window.showTab = showTab;
 
 // Initialize app when DOM is loaded
 document.addEventListener('DOMContentLoaded', () => {
-  console.log('Initializing Cloudflare Tunnel Manager...');
+  console.log('Initializing VPN Tunnel GUI...');
 
   initTabSwitching();
   initModals();

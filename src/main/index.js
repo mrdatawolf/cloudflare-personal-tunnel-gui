@@ -11,7 +11,7 @@ function createWindow() {
     height: 760,
     minWidth: 560,
     minHeight: 600,
-    title: 'Cloudflare Tunnel Manager',
+    title: 'VPN Tunnel GUI',
     backgroundColor: currentWindowBackground(),
     autoHideMenuBar: true,
     show: false,

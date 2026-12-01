@@ -2,6 +2,10 @@ const { app } = require('electron');
 const fs = require('fs').promises;
 const path = require('path');
 
+// Settings folder used before the app was renamed from "Cloudflare Tunnel
+// Manager" (Electron names the userData folder after the product).
+const LEGACY_APP_NAMES = ['Cloudflare Tunnel Manager'];
+
 const DEFAULT_CONFIG = {
   lastHostname: '',
   teleportHost: '',
@@ -27,12 +31,33 @@ class ConfigManager {
       config.connectionType ??= config.lastHostname ? 'cloudflare' : null;
       return config;
     } catch (error) {
-      // Return default config if file doesn't exist
+      // No config yet: carry settings over from before the rename, else defaults
       if (error.code === 'ENOENT') {
-        return { ...DEFAULT_CONFIG };
+        const legacy = await this.loadLegacy();
+        return legacy ? { ...DEFAULT_CONFIG, ...legacy } : { ...DEFAULT_CONFIG };
       }
       throw error;
     }
+  }
+
+  /**
+   * Read config.json from a pre-rename settings folder, if one exists.
+   * It is only read here; the first save writes it to the new location.
+   * @returns {Promise<Object|null>}
+   */
+  async loadLegacy() {
+    for (const name of LEGACY_APP_NAMES) {
+      const legacyPath = path.join(app.getPath('appData'), name, 'config.json');
+      if (legacyPath === this.configPath) continue;
+      try {
+        const saved = JSON.parse(await fs.readFile(legacyPath, 'utf8'));
+        saved.connectionType ??= saved.lastHostname ? 'cloudflare' : null;
+        return saved;
+      } catch {
+        // missing or unreadable - try the next one
+      }
+    }
+    return null;
   }
 
   /**

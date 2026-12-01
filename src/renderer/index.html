@@ -6,14 +6,13 @@
         content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
-  <title>Cloudflare Tunnel Manager</title>
+  <title>VPN Tunnel GUI</title>
   <link rel="stylesheet" href="styles/main.css">
   <link rel="stylesheet" href="styles/components.css">
 </head>
 <body>
   <!-- Icon sprite: referenced with <svg><use href="#i-name"/></svg> -->
   <svg xmlns="http://www.w3.org/2000/svg" class="icon-sprite" aria-hidden="true">
-    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9z"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
     <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
@@ -31,8 +30,8 @@
   <!-- Header -->
   <header class="app-header">
     <div class="brand">
-      <span class="brand-mark"><svg class="icon"><use href="#i-cloud"/></svg></span>
-      <span class="brand-name">Tunnel Manager</span>
+      <img class="brand-mark" src="assets/app-mark.png" alt="" width="28" height="28">
+      <span class="brand-name">VPN Tunnel GUI</span>
     </div>
 
     <nav class="tab-bar" role="tablist" aria-label="Sections">

@@ -1,20 +1,24 @@
 # Build Resources
 
-## Icon File
+## Icons
 
-Place your application icon in this directory:
+Generated from the mascot artwork (`Examples/VPNPersonalTunnel.png`) by:
 
-- **icon.png** - A 256x256 PNG file for Windows builds
-  - This will be automatically converted to .ico by electron-builder
-  - For best results, use a square image with transparency
+```
+python3 build/make-icons.py
+```
 
-### Quick Icon Creation
+(requires Pillow: `pip install pillow`)
 
-You can create a simple icon using:
-1. Any image editor (Paint, GIMP, Photoshop, etc.)
-2. Save as PNG, 256x256 pixels
-3. Name it `icon.png` and place it in this directory
+The full scene is only legible at large sizes, so sizes of 128px and up use the
+whole picture and smaller sizes use just the shield + padlock from its center.
 
-### Using a Default Icon
+| File | Used for |
+| --- | --- |
+| `icon.ico` | Windows exe, installer and taskbar (`build.win.icon`) — one image per size |
+| `icons/NxN.png` | Linux AppImage / deb (`build.linux.icon`) |
+| `icon.png` | 1024px full scene, fallback for other targets |
+| `../src/renderer/assets/app-mark.png` | Header badge in the app |
 
-If no icon is provided, electron-builder will use a default Electron icon.
+Re-run the script after changing the artwork. If the new artwork's layout
+differs, adjust `SHIELD_BOX` in the script to the region around the shield.
