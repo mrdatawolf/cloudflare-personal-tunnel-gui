@@ -1,9 +1,12 @@
-const { ipcMain, shell, clipboard, nativeTheme, BrowserWindow } = require('electron');
+const { ipcMain, shell, clipboard, nativeTheme, BrowserWindow, dialog } = require('electron');
+const fs = require('fs').promises;
 const { processManager } = require('./process-manager');
 const { configManager } = require('./config-manager');
 const { checkCloudflaredInstalled } = require('./cloudflared-checker');
 const { verifyDns } = require('./dns-verifier');
 const { runPrechecks } = require('./prechecks');
+const { sessionLog, redact } = require('./session-log');
+const { runConnectionDiagnostics, reauthenticate } = require('./connection-troubleshooter');
 
 const { validateTeleportHost, TELEPORT_RDP_PORT, canReachRdp } = require('./teleport');
 const { resolveRdpClient, openRdpClient } = require('./rdp-client');
@@ -178,6 +181,61 @@ function setupIpcHandlers() {
     }
   });
 
+  // Connection troubleshooting
+  ipcMain.handle('troubleshoot:run', async (event, hostname) => {
+    try {
+      if (!validateHostname(hostname)) {
+        return { success: false, error: 'Enter a valid tunnel hostname first' };
+      }
+      return { success: true, ...(await runConnectionDiagnostics(hostname)) };
+    } catch (error) {
+      console.error('[IPC] Error running troubleshooter:', error);
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('troubleshoot:get-log', async () => ({
+    success: true,
+    log: sessionLog.toText(),
+    verbose: processManager.verboseLogging
+  }));
+
+  ipcMain.handle('troubleshoot:clear-log', async () => {
+    sessionLog.clear();
+    return { success: true };
+  });
+
+  ipcMain.handle('troubleshoot:set-verbose', async (event, enabled) => {
+    processManager.setVerboseLogging(enabled === true);
+    return { success: true, verbose: processManager.verboseLogging };
+  });
+
+  ipcMain.handle('troubleshoot:reauth', async (event, hostname) => {
+    if (!validateHostname(hostname)) {
+      return { success: false, error: 'Invalid hostname format' };
+    }
+    if (processManager.cloudflaredProcess) {
+      await processManager.stopCloudflared();
+    }
+    return reauthenticate(hostname);
+  });
+
+  ipcMain.handle('troubleshoot:save-report', async (event, text) => {
+    if (typeof text !== 'string' || text.length > 2_000_000) {
+      return { success: false, error: 'Invalid report' };
+    }
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const { canceled, filePath } = await dialog.showSaveDialog(win, {
+      title: 'Save troubleshooting report',
+      defaultPath: `tunnel-troubleshooting-${stamp}.txt`,
+      filters: [{ name: 'Text', extensions: ['txt'] }]
+    });
+    if (canceled || !filePath) return { success: false, canceled: true };
+    await fs.writeFile(filePath, redact(text), 'utf8');
+    return { success: true, filePath };
+  });
+
   // Startup / on-demand environment checks
   ipcMain.handle('prechecks:run', async (event, hostname, connectionType) => {
     try {
@@ -218,7 +276,8 @@ function setupIpcHandlers() {
 
   // Utility operations
   ipcMain.handle('utility:copy-text', async (event, text) => {
-    if (typeof text !== 'string' || text.length > 10000) {
+    // Large enough for a full troubleshooting report
+    if (typeof text !== 'string' || text.length > 2_000_000) {
       return { success: false, error: 'Invalid text' };
     }
     clipboard.writeText(text);

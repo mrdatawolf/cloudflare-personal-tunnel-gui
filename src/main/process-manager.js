@@ -8,6 +8,7 @@ const {
   OUTPUT_BUFFER_MAX_CHARS
 } = require('./constants');
 const { resolveRdpClient, noRdpClientMessage, isProcessRunning } = require('./rdp-client');
+const { sessionLog } = require('./session-log');
 
 // Matches cloudflared's "open this URL to authenticate" prompt and captures the URL.
 const AUTH_URL_PATTERN = /A browser window should have opened at the following URL:\s*(\S+)\s*If the browser failed to open/i;
@@ -21,6 +22,15 @@ const AUTH_URL_BOILERPLATE_PATTERN = /browser (window|failed)/i;
 // "error"/"failed" anywhere in the output also matches normal informational
 // text, so match on the log-level markers instead.
 const ERROR_LOG_PATTERN = /\b(ERR|FATAL|FTL|PANIC)\b|^Error:/im;
+
+// cloudflared's generic error when Cloudflare's edge answers the WebSocket
+// upgrade with anything but 101 (Access redirect/deny, tunnel offline, WAF
+// challenge, TLS inspection...). The real reason is only discoverable by
+// repeating the request - see connection-troubleshooter.js.
+const BAD_HANDSHAKE_PATTERN = /websocket: bad handshake/i;
+
+// Printed by older cloudflared builds that don't know the --loglevel flag.
+const UNKNOWN_FLAG_PATTERN = /flag provided but not defined/i;
 
 // Loose set of phrases cloudflared has used to indicate the local proxy/tunnel
 // is up and ready to accept connections.
@@ -50,6 +60,15 @@ class ProcessManager {
     this.reconnectTimer = null;
     this.startupTimer = null;
     this.startTunnelResolve = null;
+
+    // Run cloudflared with --loglevel debug (toggled from the Troubleshoot dialog)
+    this.verboseLogging = false;
+    this.retryWithoutVerbose = false;
+  }
+
+  setVerboseLogging(enabled) {
+    this.verboseLogging = Boolean(enabled);
+    sessionLog.add('app', `Verbose cloudflared logging ${this.verboseLogging ? 'enabled' : 'disabled'} (applies to the next connection)`);
   }
 
   /**
@@ -83,6 +102,11 @@ class ProcessManager {
           '--url',
           `rdp://localhost:${RDP_LOCAL_PORT}`
         ];
+        if (this.verboseLogging) {
+          args.push('--loglevel', 'debug');
+        }
+
+        sessionLog.add('app', `Starting: cloudflared ${args.join(' ')}`);
 
         this.cloudflaredProcess = spawn('cloudflared', args, {
           windowsHide: true,
@@ -93,17 +117,19 @@ class ProcessManager {
 
         // cloudflared writes most of its status/log output to stderr, but
         // handle both streams identically since we classify by content.
-        this.cloudflaredProcess.stdout.on('data', (data) => this.handleProcessOutput(data));
-        this.cloudflaredProcess.stderr.on('data', (data) => this.handleProcessOutput(data));
+        this.cloudflaredProcess.stdout.on('data', (data) => this.handleProcessOutput(data, 'stdout'));
+        this.cloudflaredProcess.stderr.on('data', (data) => this.handleProcessOutput(data, 'stderr'));
 
         // Monitor process exit
         this.cloudflaredProcess.on('exit', (code, signal) => {
           console.log(`[Cloudflared] Process exited with code ${code}, signal ${signal}`);
+          sessionLog.add('app', `cloudflared exited (code ${code}, signal ${signal})`);
           this.handleCloudflaredExit(code);
         });
 
         this.cloudflaredProcess.on('error', (error) => {
           console.error('[Cloudflared] Spawn error:', error);
+          sessionLog.add('app', `Failed to start cloudflared: ${error.message}`);
           this.sendError('tunnel', error.message);
           if (this.startTunnelResolve) {
             this.startTunnelResolve({ success: false, error: error.message });
@@ -140,10 +166,21 @@ class ProcessManager {
   /**
    * Handle a chunk of stdout/stderr output from cloudflared
    * @param {Buffer} data
+   * @param {'stdout'|'stderr'} source
    */
-  handleProcessOutput(data) {
+  handleProcessOutput(data, source = 'stderr') {
     const text = data.toString();
     console.log('[Cloudflared]:', text);
+    sessionLog.add(source, text);
+
+    if (this.verboseLogging && UNKNOWN_FLAG_PATTERN.test(text)) {
+      // This cloudflared doesn't support --loglevel: restart without it
+      // (handled on exit) rather than reporting a failed connection.
+      this.verboseLogging = false;
+      this.retryWithoutVerbose = true;
+      sessionLog.add('app', 'This cloudflared does not support --loglevel; retrying without verbose logging');
+      return;
+    }
 
     // Keep a rolling buffer so multi-line messages split across chunks
     // (like the auth URL prompt) can still be matched.
@@ -163,8 +200,13 @@ class ProcessManager {
       this.markTunnelEstablished();
     }
 
-    if (!AUTH_URL_BOILERPLATE_PATTERN.test(text) && ERROR_LOG_PATTERN.test(text)) {
-      this.sendError('tunnel', text.trim());
+    if (BAD_HANDSHAKE_PATTERN.test(text)) {
+      this.sendError('tunnel',
+        'Cloudflare refused the connection to the remote PC ("websocket: bad handshake"). '
+        + 'Click Troubleshoot to find out why.',
+        { troubleshoot: true, raw: text.trim() });
+    } else if (!AUTH_URL_BOILERPLATE_PATTERN.test(text) && ERROR_LOG_PATTERN.test(text)) {
+      this.sendError('tunnel', text.trim(), { troubleshoot: true });
     }
   }
 
@@ -311,6 +353,14 @@ class ProcessManager {
     if (this.startupTimer) {
       clearTimeout(this.startupTimer);
       this.startupTimer = null;
+    }
+
+    if (this.retryWithoutVerbose && !this.userInitiatedStop && this.currentHostname) {
+      this.retryWithoutVerbose = false;
+      const pendingResolve = this.startTunnelResolve;
+      this.startTunnelResolve = null;
+      this.startTunnel(this.currentHostname).then((result) => pendingResolve?.(result));
+      return;
     }
 
     if (this.startTunnelResolve) {
@@ -469,6 +519,7 @@ class ProcessManager {
    * Send status update to renderer
    */
   sendStatusUpdate(status, message) {
+    sessionLog.add('app', `Status: ${status} - ${message}`);
     const mainWindow = BrowserWindow.getAllWindows()[0];
     if (mainWindow) {
       mainWindow.webContents.send('tunnel:status-changed', {
@@ -494,13 +545,18 @@ class ProcessManager {
 
   /**
    * Send error to renderer
+   * @param {string} type
+   * @param {string} message
+   * @param {{troubleshoot?: boolean, raw?: string}} [extra]
    */
-  sendError(type, message) {
+  sendError(type, message, extra = {}) {
+    if (type !== 'tunnel') sessionLog.add('app', `Error (${type}): ${message}`);
     const mainWindow = BrowserWindow.getAllWindows()[0];
     if (mainWindow) {
       mainWindow.webContents.send('error:occurred', {
         type,
         message,
+        ...extra,
         timestamp: new Date().toISOString()
       });
     }

@@ -974,3 +974,123 @@ input[type="text"].invalid {
   margin-top: 4px;
   padding-left: 18px;
 }
+
+/* Connection troubleshooting dialog */
+.modal.wide {
+  width: min(760px, calc(100vw - 32px));
+}
+
+.callout.success {
+  background-color: var(--success-soft);
+  border-color: var(--success-border);
+  color: var(--text);
+}
+
+.callout.success > .icon {
+  color: var(--success);
+}
+
+.callout.danger {
+  background-color: var(--danger-soft);
+  border-color: var(--danger-border);
+  color: var(--text);
+}
+
+.callout.danger > .icon {
+  color: var(--danger);
+}
+
+.callout > .icon {
+  flex-shrink: 0;
+}
+
+.ts-diagnosis-body {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ts-diagnosis-body p,
+.ts-diagnosis-body ol {
+  font-size: 13px;
+}
+
+.ts-diagnosis-body ol {
+  padding-left: 18px;
+  display: grid;
+  gap: 2px;
+}
+
+.ts-fix-heading {
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+.ts-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.ts-heading {
+  margin: 18px 0 4px;
+  font-size: 14px;
+}
+
+.ts-section {
+  margin-top: 14px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
+.ts-section summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.ts-section[open] summary {
+  margin-bottom: 8px;
+}
+
+.ts-log-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.log-view {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background-color: var(--code-bg);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.log-view.tall {
+  max-height: 320px;
+}
+
+.ts-footer-msg {
+  flex: 1;
+  align-self: center;
+  color: var(--text-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.status-details .btn.troubleshoot {
+  display: inline-flex;
+  margin-top: 8px;
+}

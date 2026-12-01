@@ -118,6 +118,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initDiagnosticsTab();
   initGuideTab();
   initPrechecks();
+  initTroubleshoot();
   loadSavedConfig();
 
   console.log('Application initialized successfully');

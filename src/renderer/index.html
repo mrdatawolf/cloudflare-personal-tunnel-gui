@@ -121,6 +121,16 @@
       <div class="card" data-cloudflare-only>
         <div class="card-header">
           <div>
+            <h3>Connection troubleshooting</h3>
+            <p class="card-sub">Find out why Cloudflare refuses a connection, and see the full connection log.</p>
+          </div>
+          <button id="diag-troubleshoot-btn" class="btn secondary small">Troubleshoot</button>
+        </div>
+      </div>
+
+      <div class="card" data-cloudflare-only>
+        <div class="card-header">
+          <div>
             <h3>DNS lookup</h3>
             <p class="card-sub">Confirm a hostname points at Cloudflare.</p>
           </div>
@@ -321,7 +331,7 @@
         <svg class="icon"><use href="#i-shield"/></svg>
         <div>
           <strong>This app connects to a Cloudflare tunnel that an admin sets up first.</strong>
-          <p>If that's already done, continue to set up this computer. If you're not sure, ask whoever manages your Cloudflare account.</p>
+          <p>If that's already done, continue to set up this computer. If you're not sure, ask whoever manages your Cloudflare account. Also everything here is based on 06/2026 and cloudflare changes all the time.</p>
         </div>
       </div>
 
@@ -351,12 +361,62 @@
     </div>
   </dialog>
 
+  <!-- Connection troubleshooting -->
+  <dialog id="troubleshoot-modal" class="modal wide" aria-labelledby="troubleshoot-title">
+    <div class="modal-header">
+      <div>
+        <h2 id="troubleshoot-title">Troubleshoot connection</h2>
+        <p id="troubleshoot-sub" class="modal-sub"></p>
+      </div>
+      <div class="modal-header-actions">
+        <button id="ts-rerun-btn" type="button" class="btn secondary small">
+          <svg class="icon"><use href="#i-refresh"/></svg>Run again
+        </button>
+        <button type="button" class="icon-btn close-modal" aria-label="Close"><svg class="icon"><use href="#i-x"/></svg></button>
+      </div>
+    </div>
+
+    <div class="modal-body">
+      <div id="ts-diagnosis" aria-live="polite"></div>
+
+      <h3 class="ts-heading">Checks</h3>
+      <ul id="ts-checks" class="check-list compact"></ul>
+
+      <details class="ts-section">
+        <summary>Cloudflare's response to the connection request</summary>
+        <pre id="ts-probe" class="log-view"></pre>
+      </details>
+
+      <details class="ts-section" id="ts-log-section">
+        <summary>Connection log</summary>
+        <div class="ts-log-toolbar">
+          <label class="check-toggle">
+            <input type="checkbox" id="ts-verbose">
+            <span>Verbose cloudflared logging (applies to the next connection)</span>
+          </label>
+          <button id="ts-clear-log-btn" type="button" class="btn ghost small">Clear log</button>
+        </div>
+        <pre id="ts-log" class="log-view tall"></pre>
+      </details>
+    </div>
+
+    <div class="modal-footer">
+      <span id="ts-footer-msg" class="ts-footer-msg" role="status"></span>
+      <button id="ts-copy-btn" type="button" class="btn secondary">
+        <svg class="icon"><use href="#i-copy"/></svg>Copy report
+      </button>
+      <button id="ts-save-btn" type="button" class="btn secondary">Save report…</button>
+      <button type="button" class="btn primary" data-close-dialog>Close</button>
+    </div>
+  </dialog>
+
   <!-- Scripts -->
   <script src="js/dom-utils.js"></script>
   <script src="js/ui-state.js"></script>
   <script src="js/connection-tab.js"></script>
   <script src="js/diagnostics-tab.js"></script>
   <script src="js/precheck.js"></script>
+  <script src="js/troubleshoot.js"></script>
   <script src="js/guide-tab.js"></script>
   <script src="js/app.js"></script>
 </body>

@@ -19,6 +19,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
   checkCloudflared: () => ipcRenderer.invoke('diagnostics:check-cloudflared'),
   getProcessInfo: () => ipcRenderer.invoke('diagnostics:get-process-info'),
 
+  // Connection troubleshooting
+  runTroubleshooter: (hostname) => ipcRenderer.invoke('troubleshoot:run', hostname),
+  getSessionLog: () => ipcRenderer.invoke('troubleshoot:get-log'),
+  clearSessionLog: () => ipcRenderer.invoke('troubleshoot:clear-log'),
+  setVerboseLogging: (enabled) => ipcRenderer.invoke('troubleshoot:set-verbose', enabled),
+  reauthenticate: (hostname) => ipcRenderer.invoke('troubleshoot:reauth', hostname),
+  saveReport: (text) => ipcRenderer.invoke('troubleshoot:save-report', text),
+
   // Startup checks
   runPrechecks: (hostname, type) => ipcRenderer.invoke('prechecks:run', hostname, type),
 

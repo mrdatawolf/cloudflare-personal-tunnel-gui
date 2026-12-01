@@ -131,7 +131,11 @@ function setupMainProcessListeners() {
   // Errors
   window.electronAPI.onError((data) => {
     console.error('Error from main process:', data);
-    showError(data.message);
+    if (data.troubleshoot) {
+      showErrorWithTroubleshoot(data.message);
+    } else {
+      showError(data.message);
+    }
   });
 }
 
@@ -312,6 +316,20 @@ function showStatus(message, type = 'info') {
  */
 function showError(message) {
   showStatus(message, 'error');
+}
+
+/**
+ * Show an error with a button that opens the troubleshooting dialog
+ */
+function showErrorWithTroubleshoot(message) {
+  showError(message);
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'btn secondary small troubleshoot';
+  button.textContent = 'Troubleshoot';
+  button.addEventListener('click', () => openTroubleshoot());
+  statusMessage.appendChild(document.createElement('br'));
+  statusMessage.appendChild(button);
 }
 
 /**
