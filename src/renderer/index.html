@@ -79,21 +79,25 @@
         </div>
 
         <div class="form-group">
-          <label for="hostname">Tunnel hostname</label>
+          <button id="change-connection-btn" type="button" class="btn secondary small" disabled>Choose connection type</button>
+        </div>
+
+        <div class="form-group">
+          <label for="hostname" id="hostname-label">Tunnel hostname</label>
           <input type="text" id="hostname" placeholder="username-business.yourdomain.com"
                  autocomplete="off" spellcheck="false">
-          <p class="help-text">The public hostname of your Cloudflare tunnel.</p>
+          <p class="help-text" id="hostname-help">The public hostname of your Cloudflare tunnel.</p>
         </div>
 
         <div class="button-group">
-          <button id="connect-btn" class="btn primary large">Connect</button>
+          <button id="connect-btn" class="btn primary large" disabled>Connect</button>
           <button id="disconnect-btn" class="btn danger large" hidden>Disconnect</button>
         </div>
 
         <div id="status-message" class="status-details" aria-live="polite"></div>
       </div>
 
-      <p class="footnote">
+      <p class="footnote" id="connection-footnote">
         Remote Desktop opens automatically once the tunnel is up, and the tunnel closes when you end the session.
       </p>
     </section>
@@ -114,7 +118,7 @@
         <button id="diag-open-helper-btn" type="button" class="btn link" hidden>Show fixes</button>
       </div>
 
-      <div class="card">
+      <div class="card" data-cloudflare-only>
         <div class="card-header">
           <div>
             <h3>DNS lookup</h3>
@@ -129,7 +133,7 @@
         <div id="dns-result" class="diagnostic-result"></div>
       </div>
 
-      <div class="card">
+      <div class="card" data-cloudflare-only>
         <div class="card-header">
           <div>
             <h3>Processes</h3>
@@ -145,7 +149,7 @@
         </dl>
       </div>
 
-      <p class="footnote">
+      <p class="footnote" data-cloudflare-only>
         Setting up a new tunnel? <button type="button" class="btn link inline" data-open-guide="overview">Cloudflare setup guide (for admins)</button>
       </p>
     </section>
@@ -291,7 +295,27 @@
       </div>
     </div>
 
-    <!-- Page 1 (first run only): make sure the Cloudflare side exists -->
+    <div class="modal-body" data-precheck-page="choice" hidden>
+      <div class="button-group">
+        <button type="button" class="btn secondary" data-connection-type="cloudflare">Cloudflare Tunnel</button>
+        <button type="button" class="btn secondary" data-connection-type="teleport">UniFi Teleport</button>
+      </div>
+      <p id="connection-choice-error" role="alert" hidden></p>
+    </div>
+
+    <div class="modal-body intro" data-precheck-page="teleport" hidden>
+      <ol class="intro-list">
+        <li>Install <a class="external-link" href="https://ui.com/download/app/wifiman-desktop">WiFiman Desktop</a>.</li>
+        <li>Ask your UniFi admin for a Teleport invite and open it on this computer. The invite expires after 24 hours.</li>
+        <li>Connect to the VPN in WiFiman Desktop.</li>
+        <li>Have the remote PC’s IPv4 address or internal hostname ready. Remote Desktop must be enabled on that PC.</li>
+      </ol>
+    </div>
+    <div class="modal-footer" data-precheck-page="teleport" hidden>
+      <button type="button" class="btn primary" data-intro-continue>Continue</button>
+    </div>
+
+    <!-- Cloudflare setup requirements -->
     <div class="modal-body intro" data-precheck-page="intro">
       <div class="callout info">
         <svg class="icon"><use href="#i-shield"/></svg>

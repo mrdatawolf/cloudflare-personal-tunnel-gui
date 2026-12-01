@@ -1,4 +1,5 @@
 const net = require('net');
+const { checkTeleportTarget } = require('./teleport');
 const { checkCloudflaredInstalled } = require('./cloudflared-checker');
 const { verifyDns } = require('./dns-verifier');
 const { resolveRdpClient, findExecutable } = require('./rdp-client');
@@ -88,7 +89,7 @@ function cloudflaredFix(pm) {
 /**
  * Install instructions for an RDP client on this platform.
  */
-function rdpFix(pm) {
+function rdpFix(pm, teleport) {
   if (process.platform === 'win32') {
     return {
       text: 'Remote Desktop Connection (mstsc.exe) normally ships with Windows. If it is missing, add it under Settings → System → Optional features.'
@@ -103,8 +104,8 @@ function rdpFix(pm) {
   };
 
   return {
-    text: 'Install Remmina (preferred) or FreeRDP. Without one, the tunnel still starts but you have to connect an RDP client to '
-      + `localhost:${RDP_LOCAL_PORT} yourself.`,
+    text: teleport ? 'Install Remmina (preferred) or FreeRDP.'
+      : `Install Remmina (preferred) or FreeRDP. You can also connect manually to localhost:${RDP_LOCAL_PORT}.`,
     commands: byPm[pm] || [],
     links: [{ label: 'Remmina website', url: 'https://remmina.org/how-to-install-remmina/' }]
   };
@@ -129,7 +130,7 @@ async function checkCloudflared(pm) {
   };
 }
 
-function checkRdpClient(pm) {
+function checkRdpClient(pm, teleport) {
   const client = resolveRdpClient();
   if (client && (process.platform !== 'win32' || findExecutable(client.command))) {
     return {
@@ -146,7 +147,7 @@ function checkRdpClient(pm) {
     message: process.platform === 'win32'
       ? 'Remote Desktop Connection (mstsc.exe) was not found.'
       : 'Neither Remmina nor FreeRDP (xfreerdp / xfreerdp3) was found.',
-    fix: rdpFix(pm)
+    fix: rdpFix(pm, teleport)
   };
 }
 
@@ -244,12 +245,17 @@ function checkPort() {
  * @param {string} [hostnameOverride] hostname to check instead of the saved one
  * @returns {Promise<{checks: Object[], hostname: string, platform: string}>}
  */
-async function runPrechecks(hostnameOverride) {
+async function runPrechecks(hostnameOverride, connectionType) {
   const config = await configManager.load().catch(() => ({ lastHostname: '' }));
-  const hostname = (hostnameOverride || config.lastHostname || '').trim();
+  const teleport = connectionType === 'teleport';
+  const saved = teleport ? config.teleportHost : config.lastHostname;
+  const hostname = (hostnameOverride ?? saved ?? '').trim();
   const pm = detectPackageManager();
 
-  const checks = await Promise.all([
+  const checks = teleport ? await Promise.all([
+    checkRdpClient(pm, true),
+    checkTeleportTarget(hostname)
+  ]) : await Promise.all([
     checkCloudflared(pm),
     Promise.resolve(checkRdpClient(pm)),
     Promise.resolve(checkHostname(hostname)),

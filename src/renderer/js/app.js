@@ -24,7 +24,10 @@ function showTab(tabName) {
 
 // Dialogs (native <dialog>: backdrop, focus handling and Esc come for free)
 function initModals() {
-  document.getElementById('help-btn').addEventListener('click', () => openGuide());
+  document.getElementById('help-btn').addEventListener('click', () => {
+    if (connectionType === 'cloudflare') openGuide();
+    else openPrecheckHelper({ page: connectionType === 'teleport' ? 'teleport' : 'choice' });
+  });
 
   document.querySelectorAll('.close-modal').forEach(btn => {
     btn.addEventListener('click', () => btn.closest('dialog').close());
@@ -115,6 +118,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initDiagnosticsTab();
   initGuideTab();
   initPrechecks();
+  loadSavedConfig();
 
   console.log('Application initialized successfully');
 });

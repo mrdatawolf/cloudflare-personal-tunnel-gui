@@ -9,6 +9,39 @@ let disconnectBtn;
 let connectionStatus;
 let statusMessage;
 let statusSub;
+let connectionType = null;
+let configLoaded = false;
+let connectRequested = false;
+
+function isTeleport() {
+  return connectionType === 'teleport';
+}
+
+function connectionAddressPlaceholder() {
+  return isTeleport() ? '192.168.1.25 or pc.office.local' : 'username-business.yourdomain.com';
+}
+
+function applyConnectionConfig(config) {
+  connectionType = config.connectionType;
+  document.querySelectorAll('[data-cloudflare-only]').forEach(node => { node.hidden = isTeleport(); });
+  hostnameInput.value = (isTeleport() ? config.teleportHost : config.lastHostname) || '';
+  document.getElementById('change-connection-btn').textContent = {
+    cloudflare: 'Default: Cloudflare Tunnel · Change',
+    teleport: 'Default: UniFi Teleport · Change'
+  }[connectionType] || 'Choose connection type';
+  document.getElementById('hostname-label').textContent = isTeleport() ? 'Remote PC' : 'Tunnel hostname';
+  hostnameInput.placeholder = connectionAddressPlaceholder();
+  document.getElementById('hostname-help').textContent = isTeleport()
+    ? 'The IPv4 address or internal hostname of the remote PC.'
+    : 'The public hostname of your Cloudflare tunnel.';
+  document.getElementById('help-btn').title = isTeleport() ? 'UniFi Teleport setup' : 'Admin setup guide';
+  document.getElementById('help-btn').setAttribute('aria-label', document.getElementById('help-btn').title);
+  document.getElementById('connection-footnote').textContent = isTeleport()
+    ? 'Connect in WiFiman Desktop before opening Remote Desktop. Manage the VPN in WiFiman.'
+    : 'Remote Desktop opens automatically once the tunnel is up, and the tunnel closes when you end the session.';
+  connectBtn.textContent = isTeleport() ? 'Open Remote Desktop' : 'Connect';
+  appState.setState({ hostname: hostnameInput.value });
+}
 
 /**
  * Initialize connection tab
@@ -35,8 +68,7 @@ function initConnectionTab() {
   // Subscribe to state changes
   appState.subscribe(updateConnectionUI);
 
-  // Load saved config
-  loadSavedConfig();
+  updateButtonStates();
 
   // Setup event listeners for main process events
   setupMainProcessListeners();
@@ -48,15 +80,13 @@ function initConnectionTab() {
 async function loadSavedConfig() {
   try {
     const result = await window.electronAPI.loadConfig();
-    if (result.success && result.config.lastHostname) {
-      // Don't clobber anything typed (or saved from the setup helper) meanwhile
-      if (!hostnameInput.value.trim()) {
-        hostnameInput.value = result.config.lastHostname;
-        appState.setState({ hostname: result.config.lastHostname });
-      }
-    }
+    if (!result.success) throw new Error(result.error);
+    configLoaded = true;
+    applyConnectionConfig(result.config);
+    if (connectionType) runPrechecks({ openOnFail: true });
+    else openPrecheckHelper({ page: 'choice' });
   } catch (error) {
-    console.error('Failed to load config:', error);
+    showError('Could not load connection settings. ' + error.message);
   }
 }
 
@@ -109,26 +139,41 @@ function setupMainProcessListeners() {
  * Handle connect button click
  */
 async function handleConnect() {
+  if (connectBtn.disabled || connectBtn.hidden) return;
   const hostname = hostnameInput.value.trim();
 
   if (!hostname) {
-    showError('Please enter a hostname');
+    showError(isTeleport() ? 'Please enter the remote PC address' : 'Please enter a hostname');
     hostnameInput.focus();
     return;
   }
 
-  if (!isValidHostname(hostname)) {
+  if (!isTeleport() && !isValidHostname(hostname)) {
     showError('That doesn\'t look like a hostname (e.g. username-business.yourdomain.com).');
     hostnameInput.focus();
     return;
   }
 
-  // Missing cloudflared / busy port: open the setup helper instead of failing
-  if (await prechecksBlockConnect()) {
-    return;
-  }
-
+  const type = connectionType;
+  connectRequested = true;
+  updateButtonStates();
   try {
+    if (type === 'teleport') {
+      showStatus('Checking the remote PC…', 'info');
+      const result = await window.electronAPI.openTeleportRdp(hostname);
+      if (!result.success) {
+        showError(result.error);
+        openPrecheckHelper({ page: 'checks' });
+        await runPrechecks();
+        return;
+      }
+      const saved = await window.electronAPI.saveConfig(hostname, type);
+      showStatus(saved.success ? 'Remote Desktop opened' : 'Remote Desktop opened. ' + saved.error,
+        saved.success ? 'success' : 'warning');
+      return;
+    }
+
+    if (await prechecksBlockConnect()) return;
     appState.setState({ connecting: true, hostname });
     updateButtonStates();
     showStatus('Connecting to tunnel...', 'info');
@@ -149,10 +194,11 @@ async function handleConnect() {
     }
   } catch (error) {
     appState.setState({ connecting: false, connected: false });
-    showError('Failed to start tunnel: ' + error.message);
+    showError((type === 'teleport' ? 'Could not open Remote Desktop. ' : 'Failed to start tunnel: ') + error.message);
+  } finally {
+    connectRequested = false;
+    updateButtonStates();
   }
-
-  updateButtonStates();
 }
 
 /**
@@ -192,12 +238,15 @@ function updateButtonStates() {
 
   const active = state.connected || state.connecting;
 
+  const busy = connectRequested || savingConnectionType;
+  connectBtn.disabled = !connectionType || busy;
+  document.getElementById('change-connection-btn').disabled = !configLoaded || active || busy;
   connectBtn.hidden = active;
   disconnectBtn.hidden = !active;
   const cancelling = state.connecting && !state.connected;
   disconnectBtn.textContent = cancelling ? 'Cancel' : 'Disconnect';
   disconnectBtn.className = `btn large ${cancelling ? 'secondary' : 'danger'}`;
-  hostnameInput.disabled = active;
+  hostnameInput.disabled = !connectionType || active || busy;
 }
 
 /**

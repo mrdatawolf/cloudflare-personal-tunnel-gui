@@ -2,6 +2,10 @@
 
 A Windows and Linux GUI application for managing Cloudflare tunnels with automatic RDP connection handling.
 
+On a fresh setup, choose **Cloudflare Tunnel** or **UniFi Teleport**. Use the **Default … Change** button on the Connection tab to switch later. Each option keeps its own saved destination. Existing Cloudflare configurations with a saved hostname continue to use Cloudflare by default.
+
+For Teleport, install [WiFiman Desktop](https://ui.com/download/app/wifiman-desktop), accept the invite from your UniFi administrator, and connect in WiFiman. Enter the remote PC’s IPv4 address or internal hostname in the setup helper. The app checks TCP port 3389 and opens your RDP client. Manage the VPN in WiFiman.
+
 ## Features
 
 - Start Cloudflare tunnels with a simple GUI

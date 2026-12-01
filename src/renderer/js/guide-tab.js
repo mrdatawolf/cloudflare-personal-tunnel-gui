@@ -75,7 +75,7 @@ function openGuide(stepId) {
  * @param {boolean} needed
  */
 function setGuideAvailable(needed) {
-  document.getElementById('guide-tab-btn').hidden = !(needed || guideRevealed);
+  document.getElementById('guide-tab-btn').hidden = isTeleport() || !(needed || guideRevealed);
 }
 
 function showGuideStep(stepId) {

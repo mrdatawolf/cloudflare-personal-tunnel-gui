@@ -16,8 +16,15 @@ let lastPrecheck = null;
 let precheckRunning = null;
 let precheckPage = 'checks';
 let introAcknowledged = false;
+let savingConnectionType = false;
 
 function initPrechecks() {
+  document.getElementById('change-connection-btn').addEventListener('click', () => {
+    openPrecheckHelper({ page: 'choice' });
+  });
+  document.querySelectorAll('[data-connection-type]').forEach(button => {
+    button.addEventListener('click', () => changeConnectionType(button.dataset.connectionType));
+  });
   document.getElementById('run-checks-btn').addEventListener('click', () => {
     openPrecheckHelper();
     runPrechecks();
@@ -26,6 +33,7 @@ function initPrechecks() {
     btn.addEventListener('click', () => {
       introAcknowledged = true;
       showPrecheckPage('checks');
+      runPrechecks();
     });
   });
   document.getElementById('precheck-rerun-btn').addEventListener('click', () => runPrechecks());
@@ -35,8 +43,42 @@ function initPrechecks() {
   document.getElementById('diag-run-checks-btn').addEventListener('click', () => runPrechecks());
   document.getElementById('diag-open-helper-btn').addEventListener('click', () => openPrecheckHelper());
   document.getElementById('check-banner-btn').addEventListener('click', () => openPrecheckHelper());
+}
 
-  runPrechecks({ openOnFail: true });
+async function changeConnectionType(type) {
+  if (document.getElementById('change-connection-btn').disabled) return;
+  savingConnectionType = true;
+  updateButtonStates();
+  const buttons = document.querySelectorAll('[data-connection-type]');
+  buttons.forEach(button => { button.disabled = true; });
+  const message = document.getElementById('connection-choice-error');
+  message.hidden = true;
+
+  try {
+    const result = await window.electronAPI.setConnectionType(type);
+    if (!result.success) throw new Error(result.error);
+    // Let any previous checks finish before replacing their results.
+    await precheckRunning;
+    applyConnectionConfig(result.config);
+    lastPrecheck = null;
+    introAcknowledged = Boolean(hostnameInput.value);
+    showTab('connection');
+    setGuideAvailable(false);
+    showStatus('');
+    if (introAcknowledged) {
+      openPrecheckHelper({ page: 'checks' });
+    } else {
+      openPrecheckHelper({ page: isTeleport() ? 'teleport' : 'intro' });
+    }
+    await runPrechecks();
+  } catch (error) {
+    message.textContent = 'Could not save the default connection. ' + error.message;
+    message.hidden = false;
+  } finally {
+    savingConnectionType = false;
+    updateButtonStates();
+    buttons.forEach(button => { button.disabled = false; });
+  }
 }
 
 /**
@@ -44,6 +86,7 @@ function initPrechecks() {
  * @param {{openOnFail?: boolean}} options
  */
 async function runPrechecks({ openOnFail = false } = {}) {
+  if (!connectionType) return null;
   // Coalesce overlapping requests (e.g. button double-clicks)
   if (precheckRunning) return precheckRunning;
 
@@ -51,7 +94,7 @@ async function runPrechecks({ openOnFail = false } = {}) {
     setChecksPending(true);
     try {
       const hostname = document.getElementById('hostname').value.trim();
-      const result = await window.electronAPI.runPrechecks(hostname);
+      const result = await window.electronAPI.runPrechecks(hostname, connectionType);
       if (!result.success) {
         throw new Error(result.error);
       }
@@ -103,11 +146,13 @@ function isFirstRun() {
 /**
  * Open the helper. First run starts on the intro page until the user has
  * continued past it once this session.
- * @param {{page?: 'intro'|'checks'}} options
+ * @param {{page?: 'choice'|'intro'|'teleport'|'checks'}} options
  */
 function openPrecheckHelper({ page } = {}) {
   if (page === 'checks') introAcknowledged = true;
-  showPrecheckPage(page || (isFirstRun() && !introAcknowledged ? 'intro' : 'checks'));
+  const setupPage = isTeleport() ? 'teleport' : 'intro';
+  showPrecheckPage(!connectionType ? 'choice'
+    : page || (isFirstRun() && !introAcknowledged ? setupPage : 'checks'));
   showModal('precheck-modal');
 }
 
@@ -117,13 +162,23 @@ function showPrecheckPage(page) {
     node.hidden = node.dataset.precheckPage !== page;
   });
 
-  if (page === 'intro') {
+  if (page === 'choice') {
+    document.getElementById('precheck-title').textContent = 'Choose your default connection';
+    document.getElementById('precheck-summary').textContent = 'How do you reach the remote PC?';
+    document.getElementById('connection-choice-error').hidden = true;
+  } else if (page === 'teleport') {
+    document.getElementById('precheck-title').textContent = 'Set up UniFi Teleport';
+    document.getElementById('precheck-summary').textContent = 'Connect this computer to your UniFi network';
+  } else if (page === 'intro') {
     document.getElementById('precheck-title').textContent = 'Welcome';
     document.getElementById('precheck-summary').textContent = 'Before setting up this computer';
   } else if (lastPrecheck) {
     renderPrechecks(lastPrecheck);
     // Put the cursor in the hostname field when that's what's left to do
     document.querySelector('#precheck-list input')?.focus();
+  } else {
+    document.getElementById('precheck-title').textContent = 'Setup checks';
+    document.getElementById('precheck-summary').textContent = 'Checking your system…';
   }
 }
 
@@ -138,12 +193,13 @@ function setChecksPending(pending) {
   diagRerun.disabled = pending;
 
   if (pending && !lastPrecheck) {
-    const placeholder = ['cloudflared', 'RDP client', 'Tunnel hostname', 'DNS', 'Local port'].map(label => ({
+    const labels = isTeleport() ? ['RDP client', 'Remote PC'] : ['cloudflared', 'RDP client', 'Tunnel hostname', 'DNS', 'Local port'];
+    const placeholder = labels.map(label => ({
       id: label, label, status: 'pending', message: 'Checking…'
     }));
     renderCheckList(document.getElementById('precheck-list'), placeholder, false);
     renderCheckList(document.getElementById('diag-checks'), placeholder, false);
-    if (precheckPage !== 'intro') {
+    if (precheckPage === 'checks') {
       document.getElementById('precheck-summary').textContent = 'Checking your system…';
     }
   }
@@ -157,7 +213,7 @@ function renderPrechecks(result) {
   renderPrecheckStatus(checks, fails, warns);
 
   // The intro page keeps its own header; the checks list is rendered on demand
-  if (precheckPage !== 'intro') {
+  if (precheckPage === 'checks') {
     renderPrecheckDialog(checks, fails, warns);
   }
 }
@@ -170,7 +226,7 @@ function renderPrecheckStatus(checks, fails, warns) {
   document.getElementById('diag-open-helper-btn').hidden = fails + warns === 0;
 
   // Admin guide tab: only offered when setup looks incomplete
-  setGuideAvailable(checks.some(c =>
+  setGuideAvailable(!isTeleport() && checks.some(c =>
     (c.id === 'hostname' && c.status === 'fail') || (c.id === 'dns' && c.status !== 'ok' && c.status !== 'skip')));
 
   // Header badge
@@ -316,11 +372,11 @@ function renderHostnameForm() {
   const input = el('input', {
     attrs: {
       type: 'text',
-      placeholder: 'username-business.yourdomain.com',
+      placeholder: connectionAddressPlaceholder(),
       autocomplete: 'off',
       spellcheck: 'false',
       autofocus: '',
-      'aria-label': 'Tunnel hostname'
+      'aria-label': isTeleport() ? 'Remote PC' : 'Tunnel hostname'
     }
   });
   input.value = document.getElementById('hostname').value.trim();
@@ -330,7 +386,7 @@ function renderHostnameForm() {
 
   const submit = async () => {
     const hostname = input.value.trim();
-    if (!isValidHostname(hostname)) {
+    if (!isTeleport() && !isValidHostname(hostname)) {
       input.classList.add('invalid');
       error.textContent = 'That doesn\'t look like a hostname (e.g. username-business.yourdomain.com).';
       error.hidden = false;
@@ -339,7 +395,8 @@ function renderHostnameForm() {
     }
 
     save.disabled = true;
-    const result = await window.electronAPI.saveConfig(hostname);
+    const type = connectionType;
+    const result = await window.electronAPI.saveConfig(hostname, type).catch(error => ({ success: false, error: error.message }));
     save.disabled = false;
 
     if (!result.success) {
@@ -348,11 +405,13 @@ function renderHostnameForm() {
       return;
     }
 
-    // Reflect in the main form, then re-check (DNS now has something to test)
+    if (type !== connectionType) return;
+    // Reflect the saved address in the main form and check it again.
     const mainInput = document.getElementById('hostname');
     mainInput.value = hostname;
     appState.setState({ hostname });
-    runPrechecks();
+    await precheckRunning;
+    if (type === connectionType) runPrechecks();
   };
 
   save.addEventListener('click', submit);

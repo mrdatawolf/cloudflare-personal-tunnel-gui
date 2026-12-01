@@ -10,7 +10,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Config operations
   loadConfig: () => ipcRenderer.invoke('config:load'),
-  saveConfig: (hostname) => ipcRenderer.invoke('config:save', hostname),
+  saveConfig: (hostname, type) => ipcRenderer.invoke('config:save', hostname, type),
+  setConnectionType: (type) => ipcRenderer.invoke('config:set-connection-type', type),
+  openTeleportRdp: (host) => ipcRenderer.invoke('teleport:open-rdp', host),
 
   // Diagnostics
   dnsLookup: (hostname) => ipcRenderer.invoke('diagnostics:dns-lookup', hostname),
@@ -18,7 +20,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getProcessInfo: () => ipcRenderer.invoke('diagnostics:get-process-info'),
 
   // Startup checks
-  runPrechecks: (hostname) => ipcRenderer.invoke('prechecks:run', hostname),
+  runPrechecks: (hostname, type) => ipcRenderer.invoke('prechecks:run', hostname, type),
 
   // Theme ('system' | 'light' | 'dark')
   getTheme: () => ipcRenderer.invoke('theme:get'),

@@ -5,6 +5,11 @@ const { checkCloudflaredInstalled } = require('./cloudflared-checker');
 const { verifyDns } = require('./dns-verifier');
 const { runPrechecks } = require('./prechecks');
 
+const { validateTeleportHost, TELEPORT_RDP_PORT, canReachRdp } = require('./teleport');
+const { resolveRdpClient, openRdpClient } = require('./rdp-client');
+
+const CONNECTION_TYPES = ['cloudflare', 'teleport'];
+
 const THEMES = ['system', 'light', 'dark'];
 
 // Window background per theme - shown before the page paints and while resizing.
@@ -85,6 +90,21 @@ function setupIpcHandlers() {
     }
   });
 
+  ipcMain.handle('teleport:open-rdp', async (event, host) => {
+    try {
+      if (!validateTeleportHost(host)) throw new Error('Invalid remote PC address');
+      const client = resolveRdpClient(`${host}:${TELEPORT_RDP_PORT}`);
+      if (!client) throw new Error('Install Remmina or FreeRDP first');
+      if (!(await canReachRdp(host))) {
+        throw new Error('Remote PC is unreachable. Connect to Teleport in WiFiman and run setup checks.');
+      }
+      await openRdpClient(client);
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
   // Configuration operations
   ipcMain.handle('config:load', async () => {
     try {
@@ -96,12 +116,26 @@ function setupIpcHandlers() {
     }
   });
 
-  ipcMain.handle('config:save', async (event, hostname) => {
+  ipcMain.handle('config:set-connection-type', async (event, connectionType) => {
+    if (!CONNECTION_TYPES.includes(connectionType)) {
+      return { success: false, error: 'Invalid connection type' };
+    }
     try {
-      if (!validateHostname(hostname)) {
-        return { success: false, error: 'Invalid hostname format' };
+      return { success: true, config: await configManager.update({ connectionType }) };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('config:save', async (event, hostname, connectionType = 'cloudflare') => {
+    try {
+      const teleport = connectionType === 'teleport';
+      if (!CONNECTION_TYPES.includes(connectionType)
+          || !(teleport ? validateTeleportHost(hostname) : validateHostname(hostname))) {
+        return { success: false, error: 'Invalid remote address' };
       }
-      await configManager.save(hostname);
+      if (teleport) await configManager.update({ teleportHost: hostname });
+      else await configManager.save(hostname);
       return { success: true };
     } catch (error) {
       console.error('[IPC] Error saving config:', error);
@@ -145,8 +179,11 @@ function setupIpcHandlers() {
   });
 
   // Startup / on-demand environment checks
-  ipcMain.handle('prechecks:run', async (event, hostname) => {
+  ipcMain.handle('prechecks:run', async (event, hostname, connectionType) => {
     try {
+      if (connectionType === 'teleport') {
+        return { success: true, ...(await runPrechecks(typeof hostname === 'string' ? hostname : '', connectionType)) };
+      }
       const override = typeof hostname === 'string' && validateHostname(hostname.trim())
         ? hostname.trim()
         : undefined;

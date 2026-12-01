@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { exec } = require('child_process');
+const { exec, spawn } = require('child_process');
 const { RDP_LOCAL_PORT } = require('./constants');
 
 /**
@@ -9,7 +9,7 @@ const { RDP_LOCAL_PORT } = require('./constants');
  * Each client describes:
  *  - name:        friendly name shown to the user
  *  - command:     executable to spawn
- *  - args:        arguments to connect to the local cloudflared listener
+ *  - args:        builds arguments for the RDP destination
  *  - processName: name used to detect whether the session is still running
  *
  * The session is tracked by polling for the process name rather than the
@@ -20,7 +20,7 @@ const WINDOWS_CLIENTS = [
   {
     name: 'Remote Desktop Connection',
     command: 'mstsc.exe',
-    args: [`/v:localhost:${RDP_LOCAL_PORT}`],
+    args: (destination) => [`/v:${destination}`],
     processName: 'mstsc.exe'
   }
 ];
@@ -31,7 +31,7 @@ const LINUX_CLIENTS = [
   {
     name: 'Remmina',
     command: 'remmina',
-    args: ['-c', `rdp://localhost:${RDP_LOCAL_PORT}`],
+    args: (destination) => ['-c', `rdp://${destination}`],
     processName: 'remmina'
   },
   ...['xfreerdp', 'xfreerdp3'].map((command) => ({
@@ -39,7 +39,7 @@ const LINUX_CLIENTS = [
     command,
     // There is no terminal to answer FreeRDP's certificate prompt, so trust the
     // remote certificate on first use and verify it on later connections.
-    args: [`/v:localhost:${RDP_LOCAL_PORT}`, '/cert:tofu', '/dynamic-resolution'],
+    args: (destination) => [`/v:${destination}`, '/cert:tofu', '/dynamic-resolution'],
     processName: command
   }))
 ];
@@ -69,16 +69,17 @@ function findExecutable(command) {
  * Pick the RDP client to use on this machine.
  * @returns {{name: string, command: string, args: string[], processName: string}|null}
  */
-function resolveRdpClient() {
+function resolveRdpClient(destination = `localhost:${RDP_LOCAL_PORT}`) {
   if (process.platform === 'win32') {
     // mstsc.exe ships with Windows and lives in System32, always on PATH.
-    return WINDOWS_CLIENTS[0];
+    const client = WINDOWS_CLIENTS[0];
+    return { ...client, args: client.args(destination) };
   }
 
   for (const client of LINUX_CLIENTS) {
     const resolved = findExecutable(client.command);
     if (resolved) {
-      return { ...client, command: resolved };
+      return { ...client, command: resolved, args: client.args(destination) };
     }
   }
   return null;
@@ -122,4 +123,15 @@ function isProcessRunning(processName, callback) {
   });
 }
 
-module.exports = { resolveRdpClient, noRdpClientMessage, isProcessRunning, findExecutable };
+function openRdpClient(client) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(client.command, client.args, { detached: true, stdio: 'ignore' });
+    child.on('error', reject);
+    child.once('spawn', () => {
+      child.unref();
+      resolve();
+    });
+  });
+}
+
+module.exports = { openRdpClient, resolveRdpClient, noRdpClientMessage, isProcessRunning, findExecutable };
